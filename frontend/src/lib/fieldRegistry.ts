@@ -735,6 +735,9 @@ export const FIELD_REGISTRY: Record<FieldKey, FieldDescriptor> = {
       { value: "Europe/Madrid", label: "Europe/Madrid" },
       { value: "Asia/Tokyo", label: "Asia/Tokyo" },
       { value: "Asia/Shanghai", label: "Asia/Shanghai" },
+      { value: "Asia/Jakarta", label: "Asia/Jakarta (WIB)" },
+      { value: "Asia/Makassar", label: "Asia/Makassar (WITA)" },
+      { value: "Asia/Jayapura", label: "Asia/Jayapura (WIT)" },
     ],
   },
 
@@ -885,7 +888,22 @@ export const FIELD_REGISTRY: Record<FieldKey, FieldDescriptor> = {
       { value: "vt_lookup", label: "VirusTotal Cache Lookup" },
       { value: "vt_store", label: "VirusTotal Cache Store" },
       { value: "url_dedup", label: "URL Seen Dedup" },
+      { value: "enrich_malware", label: "Enrich Malware TI (VT/MB/OTX/MISP)" },
+      { value: "enrich_phishing", label: "Enrich Phishing TI (GSB/URLScan)" },
+      { value: "proactive_scan", label: "Proactive URLhaus Scan & Sinkhole" },
     ],
+  },
+  mispUrl: {
+    type: "text",
+    placeholder: "http://misp-index:8092 (or env MISP_INDEX_URL)",
+    mono: true,
+  },
+  urlscanWaitMs: {
+    type: "number-unit",
+    defaultValue: 35000,
+    min: 0,
+    step: 1000,
+    unit: "ms",
   },
   windowSecs: {
     type: "number-unit",

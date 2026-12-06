@@ -814,17 +814,22 @@ export const NODE_DEFINITIONS: NodeDefinition[] = [
     label: "SOAR Intel Cache",
     category: "security",
     icon: "Database",
-    description: "Lookup or store VT hash cache and phishing URL deduplication",
+    description:
+      "Lookup/store VT cache, URL dedup, concurrent TI enrichment, and URLhaus scan",
     inputs: [{ id: "input", name: "Input", type: "any" }],
     outputs: [
       { id: "hit", name: "Cache Hit", type: "object" },
       { id: "miss", name: "Cache Miss", type: "object" },
       { id: "output", name: "Output", type: "object" },
+      { id: "empty", name: "Empty", type: "object" },
     ],
     defaultConfig: {
       operation: "vt_lookup",
       windowSecs: 600,
       fleetUrl: "",
+      mispUrl: "",
+      urlscanWaitMs: 35000,
+      dryRun: false,
     },
   },
   {

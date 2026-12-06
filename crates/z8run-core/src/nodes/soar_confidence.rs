@@ -195,6 +195,9 @@ pub fn evaluate_malware(input: &Value, th: &TiThresholds) -> Value {
     };
     let otx_threat = is_otx && otx_pulses >= th.otx_min_pulses;
 
+    let vt_has_attrs = vt_root.pointer("/data/attributes").is_some()
+        || input.pointer("/data/attributes").is_some();
+
     let (stats, ptc, analysis_results) = if cache_hit {
         (
             input.get("cached_stats").cloned().unwrap_or(json!({})),
@@ -204,7 +207,7 @@ pub fn evaluate_malware(input: &Value, th: &TiThresholds) -> Value {
             }),
             Value::Null,
         )
-    } else if is_otx {
+    } else if is_otx && !vt_has_attrs {
         (json!({}), json!({}), Value::Null)
     } else {
         let attrs = vt_root
@@ -345,7 +348,7 @@ pub fn evaluate_malware(input: &Value, th: &TiThresholds) -> Value {
     let suspicious = stats.get("suspicious").and_then(|v| v.as_u64()).unwrap_or(0);
     let undetected = stats.get("undetected").and_then(|v| v.as_u64()).unwrap_or(0);
     let total = malicious + suspicious + undetected;
-    let detection_ratio = if is_otx {
+    let detection_ratio = if total == 0 && is_otx {
         format!("{otx_pulses} pulse OTX")
     } else {
         format!("{malicious}/{total}")
@@ -404,7 +407,7 @@ pub fn evaluate_malware(input: &Value, th: &TiThresholds) -> Value {
         .and_then(|v| v.as_str())
         .unwrap_or("");
     let vt_unverified =
-        !cache_hit && !is_otx && !vt_known && !vt_err_code.is_empty() && vt_err_code != "NotFoundError";
+        !cache_hit && !vt_known && !vt_err_code.is_empty() && vt_err_code != "NotFoundError";
 
     let has_indicator = malicious >= 1
         || suspicious >= 1
@@ -517,7 +520,7 @@ pub fn evaluate_malware(input: &Value, th: &TiThresholds) -> Value {
     let should_active_response = autonomy == "auto" && !is_system_file;
     let source = if cache_hit {
         "vt-cache"
-    } else if is_otx {
+    } else if is_otx && !vt_known {
         "otx"
     } else {
         "vt"

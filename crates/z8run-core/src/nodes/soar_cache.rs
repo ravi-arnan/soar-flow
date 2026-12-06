@@ -3,10 +3,13 @@
 //! Replaces n8n's `$getWorkflowStaticData('global')` with explicit cache lookup/store
 //! calls to `fleet-monitor` (`/api/vt-cache/lookup`, `/api/vt-cache/store`, `/api/seen`).
 
+use std::time::Duration;
+
 use reqwest::Method;
 use serde_json::{json, Value};
 
 use super::soar_common::{env_non_empty, http_json, resolve_fleet_url};
+use super::soar_fleet::extract_valid_domain;
 use crate::configure_fields;
 use crate::engine::NodeExecutor;
 use crate::error::Z8Result;
@@ -19,6 +22,186 @@ pub struct SoarCacheNode {
     operation: String,
     window_secs: u64,
     fleet_url: String,
+    misp_url: String,
+    urlscan_wait_ms: u64,
+    dry_run: bool,
+}
+
+fn resolve_misp_url(configured: &str) -> String {
+    let base = if !configured.trim().is_empty() {
+        configured.trim().to_string()
+    } else {
+        env_non_empty("MISP_INDEX_URL").unwrap_or_else(|| "http://127.0.0.1:8090".to_string())
+    };
+    base.trim_end_matches('/').to_string()
+}
+
+fn gsb_label(threat_type: &str) -> &str {
+    match threat_type {
+        "SOCIAL_ENGINEERING" => "Phishing",
+        "MALWARE" => "Malware",
+        "UNWANTED_SOFTWARE" => "Unwanted software",
+        "POTENTIALLY_HARMFUL_APPLICATION" => "Aplikasi berbahaya",
+        other => other,
+    }
+}
+
+async fn fetch_virustotal(hash: &str) -> Value {
+    let Some(key) = env_non_empty("VIRUSTOTAL_API_KEY").or_else(|| env_non_empty("VT_API_KEY"))
+    else {
+        return Value::Null;
+    };
+    match http_json(
+        Method::GET,
+        &format!("https://www.virustotal.com/api/v3/files/{hash}"),
+        None,
+        &[("x-apikey", &key)],
+        None,
+        10000,
+    )
+    .await
+    {
+        Ok((200..=299, val)) | Ok((404, val)) => val,
+        Ok((_, val)) if val.get("error").is_some() => val,
+        Ok((st, _)) => json!({ "error": { "code": format!("Http{st}") } }),
+        Err(_) => json!({ "error": { "code": "RequestError" } }),
+    }
+}
+
+async fn fetch_malwarebazaar(hash: &str) -> Value {
+    let client = crate::egress::client();
+    let Ok(mut req) = client.post("https://mb-api.abuse.ch/api/v1/") else {
+        return Value::Null;
+    };
+    req = req
+        .timeout(Duration::from_millis(8000))
+        .header("Accept", "application/json")
+        .form(&[("query", "get_info"), ("hash", hash)]);
+    if let Some(key) = env_non_empty("MALWAREBAZAAR_API_KEY") {
+        req = req.header("Auth-Key", key);
+    }
+    let Ok(resp) = req.send().await else {
+        return Value::Null;
+    };
+    if !resp.status().is_success() {
+        return Value::Null;
+    }
+    let Ok(text) = client.read_text(resp).await else {
+        return Value::Null;
+    };
+    serde_json::from_str::<Value>(&text).unwrap_or(Value::Null)
+}
+
+async fn fetch_otx(hash: &str) -> Value {
+    let Some(key) = env_non_empty("OTX_API_KEY") else {
+        return Value::Null;
+    };
+    match http_json(
+        Method::GET,
+        &format!("https://otx.alienvault.com/api/v1/indicators/file/{hash}/general"),
+        None,
+        &[("X-OTX-API-KEY", &key)],
+        None,
+        8000,
+    )
+    .await
+    {
+        Ok((200..=299, val)) => val,
+        _ => Value::Null,
+    }
+}
+
+async fn fetch_misp(misp_url: &str, hash: &str) -> Value {
+    let tok = env_non_empty("MISP_INDEX_TOKEN").or_else(|| env_non_empty("MISP_API_TOKEN"));
+    let extra: Vec<(&str, &str)> = match tok.as_deref() {
+        Some(t) => vec![("X-MISP-Token", t)],
+        None => Vec::new(),
+    };
+    match http_json(
+        Method::GET,
+        &format!("{misp_url}/lookup?hash={hash}"),
+        tok.as_deref(),
+        &extra,
+        None,
+        5000,
+    )
+    .await
+    {
+        Ok((200..=299, val)) => val,
+        _ => Value::Null,
+    }
+}
+
+async fn fetch_gsb_url(url: &str) -> Value {
+    let Some(key) =
+        env_non_empty("GOOGLE_SAFE_BROWSING_API_KEY").or_else(|| env_non_empty("GSB_API_KEY"))
+    else {
+        return Value::Null;
+    };
+    let req_body = json!({
+        "client": { "clientId": "soar-flow", "clientVersion": "1.0" },
+        "threatInfo": {
+            "threatTypes": ["MALWARE", "SOCIAL_ENGINEERING", "UNWANTED_SOFTWARE", "POTENTIALLY_HARMFUL_APPLICATION"],
+            "platformTypes": ["ANY_PLATFORM"],
+            "threatEntryTypes": ["URL"],
+            "threatEntries": [{ "url": url }],
+        }
+    });
+    match http_json(
+        Method::POST,
+        &format!("https://safebrowsing.googleapis.com/v4/threatMatches:find?key={key}"),
+        None,
+        &[],
+        Some(&req_body),
+        10000,
+    )
+    .await
+    {
+        Ok((status, body)) => json!({ "statusCode": status, "body": body }),
+        Err(_) => Value::Null,
+    }
+}
+
+async fn fetch_urlscan_url(url: &str, wait_ms: u64) -> Value {
+    let Some(key) = env_non_empty("URLSCAN_API_KEY") else {
+        return Value::Null;
+    };
+    let submit_body = json!({ "url": url, "visibility": "unlisted" });
+    let Ok((200..=299, submit_resp)) = http_json(
+        Method::POST,
+        "https://urlscan.io/api/v1/scan/",
+        None,
+        &[("API-Key", &key)],
+        Some(&submit_body),
+        10000,
+    )
+    .await
+    else {
+        return Value::Null;
+    };
+    let Some(uuid) = submit_resp
+        .get("uuid")
+        .and_then(|v| v.as_str())
+        .filter(|s| !s.is_empty())
+    else {
+        return Value::Null;
+    };
+    if wait_ms > 0 {
+        tokio::time::sleep(Duration::from_millis(wait_ms)).await;
+    }
+    match http_json(
+        Method::GET,
+        &format!("https://urlscan.io/api/v1/result/{uuid}/"),
+        None,
+        &[("API-Key", &key)],
+        None,
+        10000,
+    )
+    .await
+    {
+        Ok((status, body)) => json!({ "statusCode": status, "body": body }),
+        Err(_) => Value::Null,
+    }
 }
 
 pub fn is_valid_hash(hash: &str) -> bool {
@@ -217,6 +400,254 @@ impl NodeExecutor for SoarCacheNode {
                 let port = if dup { "hit" } else { "miss" };
                 Ok(vec![msg.derive(msg.source_node, port, out_payload)])
             }
+            "enrich_malware" => {
+                let hash = msg
+                    .payload
+                    .get("hash")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .trim();
+                if self.dry_run || !is_valid_hash(hash) {
+                    if let Some(obj) = out_payload.as_object_mut() {
+                        obj.insert("enrichment_skipped".into(), json!(true));
+                    }
+                    return Ok(vec![msg.derive(msg.source_node, "output", out_payload)]);
+                }
+                let misp_base = resolve_misp_url(&self.misp_url);
+                let (vt, mb, otx, misp) = tokio::join!(
+                    fetch_virustotal(hash),
+                    fetch_malwarebazaar(hash),
+                    fetch_otx(hash),
+                    fetch_misp(&misp_base, hash),
+                );
+                if let Some(obj) = out_payload.as_object_mut() {
+                    obj.insert("vt".into(), vt);
+                    obj.insert("mb".into(), mb);
+                    obj.insert("otx".into(), otx);
+                    obj.insert("misp".into(), misp);
+                }
+                Ok(vec![msg.derive(msg.source_node, "output", out_payload)])
+            }
+            "enrich_phishing" => {
+                let url = msg
+                    .payload
+                    .get("url")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .trim();
+                if self.dry_run || url.is_empty() {
+                    if let Some(obj) = out_payload.as_object_mut() {
+                        obj.insert("enrichment_skipped".into(), json!(true));
+                    }
+                    return Ok(vec![msg.derive(msg.source_node, "output", out_payload)]);
+                }
+                let (gsb, urlscan) = tokio::join!(
+                    fetch_gsb_url(url),
+                    fetch_urlscan_url(url, self.urlscan_wait_ms),
+                );
+                if let Some(obj) = out_payload.as_object_mut() {
+                    obj.insert("gsb".into(), gsb);
+                    obj.insert("urlscan".into(), urlscan);
+                }
+                Ok(vec![msg.derive(msg.source_node, "output", out_payload)])
+            }
+            "proactive_scan" => {
+                let items = msg
+                    .payload
+                    .get("items")
+                    .and_then(|v| v.as_array())
+                    .cloned()
+                    .unwrap_or_default();
+                if items.is_empty() {
+                    return Ok(vec![msg.derive(
+                        msg.source_node,
+                        "empty",
+                        json!({
+                            "checked": 0,
+                            "total_checked": 0,
+                            "blocked": [],
+                            "review": []
+                        }),
+                    )]);
+                }
+
+                let mut active_agent_ids: Vec<String> = Vec::new();
+                if !self.dry_run {
+                    if let Ok((200..=299, fl)) = http_json(
+                        Method::GET,
+                        &format!("{fleet}/api/fleet"),
+                        token.as_deref(),
+                        &[],
+                        None,
+                        8000,
+                    )
+                    .await
+                    {
+                        if let Some(agents) = fl.get("agents").and_then(|v| v.as_array()) {
+                            for a in agents {
+                                let status = a
+                                    .get("status")
+                                    .and_then(|v| v.as_str())
+                                    .unwrap_or("")
+                                    .to_ascii_lowercase();
+                                if status != "active" {
+                                    continue;
+                                }
+                                let aid = match a.get("id") {
+                                    Some(Value::String(s)) if !s.trim().is_empty() => {
+                                        s.trim().to_string()
+                                    }
+                                    Some(Value::Number(n)) => n.to_string(),
+                                    _ => continue,
+                                };
+                                active_agent_ids.push(aid);
+                            }
+                        }
+                    }
+                }
+
+                let mut checked: usize = 0;
+                let mut blocked: Vec<Value> = Vec::new();
+                let mut review: Vec<Value> = Vec::new();
+
+                for item in &items {
+                    let url = item
+                        .get("url")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .trim();
+                    if url.is_empty() {
+                        continue;
+                    }
+                    checked += 1;
+
+                    if !self.dry_run {
+                        let key = format!("proaktif|{}", url.to_ascii_lowercase());
+                        if let Ok((200..=299, resp)) = http_json(
+                            Method::POST,
+                            &format!("{fleet}/api/seen"),
+                            token.as_deref(),
+                            &[],
+                            Some(&json!({ "key": key, "window_secs": 86400 })),
+                            5000,
+                        )
+                        .await
+                        {
+                            if resp.get("duplicate").and_then(|v| v.as_bool()) == Some(true) {
+                                continue;
+                            }
+                        }
+                    }
+
+                    let (gsb_threat, gsb_type) = if self.dry_run {
+                        let th = item
+                            .get("gsb_threat")
+                            .and_then(|v| v.as_bool())
+                            .unwrap_or(false);
+                        let tp = item
+                            .get("gsb_type")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("MALWARE")
+                            .to_string();
+                        (th, tp)
+                    } else {
+                        let gsb = fetch_gsb_url(url).await;
+                        let first_match = gsb
+                            .pointer("/body/matches/0")
+                            .filter(|v| !v.is_null());
+                        match first_match {
+                            Some(m) => (
+                                true,
+                                m.get("threatType")
+                                    .and_then(|v| v.as_str())
+                                    .unwrap_or("THREAT")
+                                    .to_string(),
+                            ),
+                            None => (false, String::new()),
+                        }
+                    };
+
+                    if !gsb_threat {
+                        continue;
+                    }
+
+                    let threat_label = gsb_label(&gsb_type).to_string();
+                    match extract_valid_domain(url) {
+                        Err(reason) => {
+                            review.push(json!({
+                                "url": url,
+                                "type": threat_label,
+                                "reason": reason,
+                            }));
+                        }
+                        Ok(domain) => {
+                            let mut ok_count: usize = 0;
+                            if !self.dry_run {
+                                for aid in &active_agent_ids {
+                                    let cmd = json!({
+                                        "agent_id": aid,
+                                        "action": "sinkhole",
+                                        "target": domain,
+                                        "by": "proaktif-phishing",
+                                    });
+                                    if let Ok((200..=299, _)) = http_json(
+                                        Method::POST,
+                                        &format!("{fleet}/api/commands"),
+                                        token.as_deref(),
+                                        &[],
+                                        Some(&cmd),
+                                        8000,
+                                    )
+                                    .await
+                                    {
+                                        ok_count += 1;
+                                    }
+                                }
+                            }
+                            blocked.push(json!({
+                                "url": url,
+                                "domain": domain,
+                                "type": threat_label,
+                                "agents": ok_count,
+                            }));
+                        }
+                    }
+                }
+
+                if blocked.is_empty() && review.is_empty() {
+                    return Ok(vec![msg.derive(
+                        msg.source_node,
+                        "empty",
+                        json!({
+                            "checked": checked,
+                            "total_checked": checked,
+                            "blocked": [],
+                            "review": []
+                        }),
+                    )]);
+                }
+
+                let mut parts = String::from("PROAKTIF: ");
+                if !blocked.is_empty() {
+                    parts.push_str(&format!("DIBLOKIR {} | ", blocked.len()));
+                }
+                if !review.is_empty() {
+                    parts.push_str(&format!("REVIEW {} | ", review.len()));
+                }
+                parts.push_str(&format!("Total dicek {checked}"));
+
+                Ok(vec![msg.derive(
+                    msg.source_node,
+                    "output",
+                    json!({
+                        "checked": checked,
+                        "total_checked": checked,
+                        "blocked": blocked,
+                        "review": review,
+                        "message": parts,
+                    }),
+                )])
+            }
             _ => Ok(vec![msg.derive(msg.source_node, "miss", out_payload)]),
         }
     }
@@ -227,6 +658,9 @@ impl NodeExecutor for SoarCacheNode {
             "operation" => operation: str_lower,
             "windowSecs" => window_secs: u64,
             "fleetUrl" => fleet_url: str,
+            "mispUrl" => misp_url: str,
+            "urlscanWaitMs" => urlscan_wait_ms: u64,
+            "dryRun" => dry_run: bool,
         );
         Ok(())
     }
@@ -234,7 +668,14 @@ impl NodeExecutor for SoarCacheNode {
     async fn validate(&self) -> Z8Result<()> {
         require_one_of(
             &self.operation,
-            &["vt_lookup", "vt_store", "url_dedup"],
+            &[
+                "vt_lookup",
+                "vt_store",
+                "url_dedup",
+                "enrich_malware",
+                "enrich_phishing",
+                "proactive_scan",
+            ],
             "Invalid soar-intel-cache operation",
         )
     }
@@ -248,12 +689,90 @@ node_factory!(SoarCacheNodeFactory, SoarCacheNode, "soar-intel-cache", {
     name: "SOAR Intel Cache".to_string(),
     operation: "vt_lookup".to_string(),
     window_secs: 600,
-    fleet_url: String::new()
+    fleet_url: String::new(),
+    misp_url: String::new(),
+    urlscan_wait_ms: 35000,
+    dry_run: false
 });
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use uuid::Uuid;
+
+    fn make_node(operation: &str, dry_run: bool) -> SoarCacheNode {
+        SoarCacheNode {
+            name: "test-cache".into(),
+            operation: operation.into(),
+            window_secs: 600,
+            fleet_url: String::new(),
+            misp_url: String::new(),
+            urlscan_wait_ms: 0,
+            dry_run,
+        }
+    }
+
+    #[tokio::test]
+    async fn enrich_dry_run_preserves_payload_fields() {
+        let m_node = make_node("enrich_malware", true);
+        let msg = FlowMessage::new(
+            Uuid::now_v7(),
+            "miss",
+            json!({ "filename": "drop.exe", "hash": "a".repeat(64), "agent_id": "001" }),
+            Uuid::now_v7(),
+        );
+        let out = m_node.process(msg).await.unwrap();
+        assert_eq!(out[0].source_port, "output");
+        assert_eq!(out[0].payload["filename"], "drop.exe");
+        assert_eq!(out[0].payload["enrichment_skipped"], true);
+
+        let p_node = make_node("enrich_phishing", true);
+        let pmsg = FlowMessage::new(
+            Uuid::now_v7(),
+            "miss",
+            json!({ "url": "https://evil.invalid/login", "agent_id": "002" }),
+            Uuid::now_v7(),
+        );
+        let pout = p_node.process(pmsg).await.unwrap();
+        assert_eq!(pout[0].source_port, "output");
+        assert_eq!(pout[0].payload["url"], "https://evil.invalid/login");
+        assert_eq!(pout[0].payload["enrichment_skipped"], true);
+    }
+
+    #[tokio::test]
+    async fn proactive_scan_handles_empty_and_classifies_blocked_vs_review() {
+        let node = make_node("proactive_scan", true);
+        let empty_msg = FlowMessage::new(
+            Uuid::now_v7(),
+            "output",
+            json!({ "items": [], "count": 0 }),
+            Uuid::now_v7(),
+        );
+        let empty_out = node.process(empty_msg).await.unwrap();
+        assert_eq!(empty_out[0].source_port, "empty");
+
+        let mixed_msg = FlowMessage::new(
+            Uuid::now_v7(),
+            "output",
+            json!({
+                "items": [
+                    { "url": "https://malware.invalid/drop.exe", "gsb_threat": true, "gsb_type": "MALWARE" },
+                    { "url": "http://198.51.100.4/bin", "gsb_threat": true, "gsb_type": "SOCIAL_ENGINEERING" },
+                    { "url": "https://clean.invalid/ok", "gsb_threat": false }
+                ]
+            }),
+            Uuid::now_v7(),
+        );
+        let out = node.process(mixed_msg).await.unwrap();
+        assert_eq!(out[0].source_port, "output");
+        assert_eq!(out[0].payload["checked"], 3);
+        assert_eq!(out[0].payload["blocked"][0]["domain"], "malware.invalid");
+        assert_eq!(out[0].payload["review"][0]["reason"], "target bukan domain valid");
+        assert!(out[0].payload["message"]
+            .as_str()
+            .unwrap()
+            .contains("PROAKTIF: DIBLOKIR 1 | REVIEW 1 | Total dicek 3"));
+    }
 
     #[test]
     fn validates_hashes_and_builds_vt_store_payload() {
