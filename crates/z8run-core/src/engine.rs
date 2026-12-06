@@ -349,18 +349,26 @@ fn truncate_redacted(value: &serde_json::Value) -> serde_json::Value {
 
 /// Routes a node's output messages to its downstream channels, emitting a
 /// `MessageSent` event per delivery. A message goes to a target when its
-/// `source_port` matches the edge's port, or when the node has a single
-/// outgoing channel (the common pass-through case).
+/// `source_port` matches the edge's port, or for single-output pass-through
+/// nodes (`declared_output_count <= 1`) with one outgoing edge as long as the
+/// message is not an error/empty/negative branch.
 async fn dispatch_outputs(
     messages: &[FlowMessage],
     out_channels: &[(String, Uuid, mpsc::Sender<FlowMessage>)],
+    declared_output_count: usize,
     event_tx: &broadcast::Sender<EngineEvent>,
     flow_id: Uuid,
     node_id: Uuid,
 ) {
     for msg in messages {
+        let is_suppressed_branch = matches!(
+            msg.source_port.as_str(),
+            "error" | "rejected" | "empty" | "duplicate" | "ignored" | "skipped" | "false"
+        );
         for (port, to_node, tx) in out_channels {
-            if msg.source_port == *port || out_channels.len() == 1 {
+            let single_port_passthrough =
+                declared_output_count <= 1 && out_channels.len() == 1 && !is_suppressed_branch;
+            if msg.source_port == *port || single_port_passthrough {
                 let _ = event_tx.send(EngineEvent::MessageSent {
                     flow_id,
                     from_node: node_id,
@@ -610,6 +618,7 @@ impl FlowEngine {
                 let event_tx = self.event_tx.clone();
                 let node_type_str = node.node_type.0.clone();
                 let node_config = node.config.clone();
+                let declared_output_count = node.outputs.len();
 
                 // Get the receiver for this node
                 let mut rx = receivers.remove(&node_id);
@@ -705,8 +714,15 @@ impl FlowEngine {
                                 output_preview =
                                     outputs.first().map(|m| truncate_payload(&m.payload));
                             }
-                            dispatch_outputs(&outputs, &out_channels, &event_tx, flow_id, node_id)
-                                .await;
+                            dispatch_outputs(
+                                &outputs,
+                                &out_channels,
+                                declared_output_count,
+                                &event_tx,
+                                flow_id,
+                                node_id,
+                            )
+                            .await;
                             next = receiver.recv().await;
                         }
                     } else {
@@ -770,8 +786,15 @@ impl FlowEngine {
                             }
                         };
                         output_preview = outputs.first().map(|m| truncate_payload(&m.payload));
-                        dispatch_outputs(&outputs, &out_channels, &event_tx, flow_id, node_id)
-                            .await;
+                        dispatch_outputs(
+                            &outputs,
+                            &out_channels,
+                            declared_output_count,
+                            &event_tx,
+                            flow_id,
+                            node_id,
+                        )
+                        .await;
                     }
 
                     let duration_us = start.elapsed().as_micros() as u64;
@@ -1236,5 +1259,31 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[tokio::test]
+    async fn dispatch_outputs_respects_multiport_and_negative_branches() {
+        let (event_tx, _rx) = broadcast::channel(16);
+        let (tx, mut rx) = mpsc::channel(4);
+        let flow_id = Uuid::now_v7();
+        let node_id = Uuid::now_v7();
+        let to_id = Uuid::now_v7();
+        let out_channels = vec![("output".to_string(), to_id, tx)];
+
+        // Multi-port node (e.g. check_overdue with output/empty/error) must NOT route "empty"
+        // through the single "output" edge.
+        let empty_msg = FlowMessage::new(node_id, "empty", serde_json::json!({"count": 0}), Uuid::now_v7());
+        dispatch_outputs(&[empty_msg], &out_channels, 3, &event_tx, flow_id, node_id).await;
+        assert!(rx.try_recv().is_err(), "empty branch should not route to output edge");
+
+        // Even a single-port node must not route explicit "error" through "output".
+        let err_msg = FlowMessage::new(node_id, "error", serde_json::json!({"error": "fail"}), Uuid::now_v7());
+        dispatch_outputs(&[err_msg], &out_channels, 1, &event_tx, flow_id, node_id).await;
+        assert!(rx.try_recv().is_err(), "error branch should not route to output edge");
+
+        // Single-port positive passthrough (e.g. timer "tick" -> default "output" edge) still routes.
+        let tick_msg = FlowMessage::new(node_id, "tick", serde_json::json!({"ok": true}), Uuid::now_v7());
+        dispatch_outputs(&[tick_msg], &out_channels, 1, &event_tx, flow_id, node_id).await;
+        assert!(rx.try_recv().is_ok(), "single-port positive output should route");
     }
 }
