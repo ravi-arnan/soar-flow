@@ -92,7 +92,9 @@ fn event_to_json(event: &EngineEvent) -> serde_json::Value {
             "flow_id": flow_id.to_string(),
             "trace_id": trace_id.to_string(),
         }),
-        EngineEvent::NodeStarted { flow_id, node_id } => serde_json::json!({
+        EngineEvent::NodeStarted {
+            flow_id, node_id, ..
+        } => serde_json::json!({
             "type": "node_started",
             "flow_id": flow_id.to_string(),
             "node_id": node_id.to_string(),
@@ -102,6 +104,7 @@ fn event_to_json(event: &EngineEvent) -> serde_json::Value {
             node_id,
             duration_us,
             output_preview,
+            ..
         } => {
             let mut v = serde_json::json!({
                 "type": "node_completed",
@@ -114,7 +117,9 @@ fn event_to_json(event: &EngineEvent) -> serde_json::Value {
             }
             v
         }
-        EngineEvent::NodeSkipped { flow_id, node_id } => serde_json::json!({
+        EngineEvent::NodeSkipped {
+            flow_id, node_id, ..
+        } => serde_json::json!({
             "type": "node_skipped",
             "flow_id": flow_id.to_string(),
             "node_id": node_id.to_string(),
@@ -123,6 +128,7 @@ fn event_to_json(event: &EngineEvent) -> serde_json::Value {
             flow_id,
             node_id,
             error,
+            ..
         } => serde_json::json!({
             "type": "node_error",
             "flow_id": flow_id.to_string(),

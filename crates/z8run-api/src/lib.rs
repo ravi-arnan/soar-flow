@@ -5,6 +5,7 @@
 //! and WebSockets for real-time communication.
 
 pub mod auth;
+pub mod cron_scheduler;
 pub mod error;
 pub mod execution_recorder;
 pub mod hook_limits;
@@ -87,6 +88,15 @@ pub fn build_router(state: Arc<AppState>) -> Router {
     let public_api = routes::public_routes();
 
     let router = Router::new()
+        .route("/healthz", axum::routing::get(routes::health_check))
+        .route(
+            "/webhook/{slug}",
+            axum::routing::post(routes::soar_webhook_handler)
+                .layer(axum::extract::DefaultBodyLimit::max(
+                    state.hook_limits.max_body_bytes,
+                ))
+                .layer(axum::middleware::from_fn(rate_limit::hook_rate_limit)),
+        )
         .nest(
             "/api/v1",
             protected_api

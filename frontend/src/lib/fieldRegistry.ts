@@ -723,18 +723,11 @@ export const FIELD_REGISTRY: Record<FieldKey, FieldDescriptor> = {
     defaultValue: "UTC",
     options: [
       { value: "UTC", label: "UTC" },
-      { value: "America/New_York", label: "America/New_York" },
-      { value: "America/Chicago", label: "America/Chicago" },
-      { value: "America/Denver", label: "America/Denver" },
-      { value: "America/Los_Angeles", label: "America/Los_Angeles" },
-      { value: "America/Bogota", label: "America/Bogota" },
-      { value: "America/Sao_Paulo", label: "America/Sao_Paulo" },
-      { value: "America/Mexico_City", label: "America/Mexico_City" },
-      { value: "Europe/London", label: "Europe/London" },
-      { value: "Europe/Berlin", label: "Europe/Berlin" },
-      { value: "Europe/Madrid", label: "Europe/Madrid" },
-      { value: "Asia/Tokyo", label: "Asia/Tokyo" },
-      { value: "Asia/Shanghai", label: "Asia/Shanghai" },
+      { value: "Asia/Jakarta", label: "Asia/Jakarta (WIB, +07:00)" },
+      { value: "Asia/Makassar", label: "Asia/Makassar (WITA, +08:00)" },
+      { value: "Asia/Jayapura", label: "Asia/Jayapura (WIT, +09:00)" },
+      { value: "Asia/Tokyo", label: "Asia/Tokyo (+09:00)" },
+      { value: "Asia/Shanghai", label: "Asia/Shanghai (+08:00)" },
     ],
   },
 
@@ -831,6 +824,208 @@ export const FIELD_REGISTRY: Record<FieldKey, FieldDescriptor> = {
   "webhook:eventHeader": {
     type: "text",
     placeholder: "X-GitHub-Event (optional)",
+  },
+
+  // ─── SOAR Security Nodes ───────────────────────────────────────
+  "soar-alert-extract:mode": {
+    type: "select",
+    defaultValue: "auto",
+    options: [
+      { value: "auto", label: "Auto-detect" },
+      { value: "malware", label: "Malware FIM" },
+      { value: "chain", label: "Process Chain (110001..)" },
+      { value: "phishing", label: "Phishing URL (100002)" },
+      { value: "urlhaus_csv", label: "URLhaus CSV Feed" },
+    ],
+  },
+  enableDedup: {
+    type: "checkbox",
+    defaultValue: true,
+    checkboxLabel: "Deduplicate via fleet-monitor /api/seen",
+  },
+  dedupWindowSecs: {
+    type: "number-unit",
+    defaultValue: 300,
+    min: 10,
+    step: 30,
+    unit: "s",
+  },
+  dropDuplicate: {
+    type: "checkbox",
+    defaultValue: false,
+    checkboxLabel: "Drop duplicates instead of routing to duplicate port",
+  },
+  maxItems: {
+    type: "number",
+    defaultValue: 15,
+    min: 1,
+    max: 100,
+  },
+  fleetUrl: {
+    type: "text",
+    placeholder: "http://127.0.0.1:8080 (env FLEET_API_URL)",
+    mono: true,
+  },
+  alertLogUrl: {
+    type: "text",
+    placeholder: "http://127.0.0.1:8091 (env ALERT_LOG_URL)",
+    mono: true,
+  },
+  "soar-intel-cache:operation": {
+    type: "select",
+    defaultValue: "vt_lookup",
+    options: [
+      { value: "vt_lookup", label: "VirusTotal Cache Lookup" },
+      { value: "vt_store", label: "VirusTotal Cache Store" },
+      { value: "url_dedup", label: "URL Seen Dedup" },
+      { value: "enrich_malware", label: "Enrich Malware TI (VT/MB/OTX/MISP)" },
+      { value: "enrich_phishing", label: "Enrich Phishing TI (GSB/URLScan)" },
+      { value: "proactive_scan", label: "Proactive URLhaus Scan & Sinkhole" },
+    ],
+  },
+  mispUrl: {
+    type: "text",
+    placeholder: "http://misp-index:8092 (or env MISP_INDEX_URL)",
+    mono: true,
+  },
+  urlscanWaitMs: {
+    type: "number-unit",
+    defaultValue: 35000,
+    min: 0,
+    step: 1000,
+    unit: "ms",
+  },
+  windowSecs: {
+    type: "number-unit",
+    defaultValue: 600,
+    min: 10,
+    step: 60,
+    unit: "s",
+  },
+  "soar-confidence-matrix:mode": {
+    type: "select",
+    defaultValue: "auto",
+    options: [
+      { value: "auto", label: "Auto-detect" },
+      { value: "malware", label: "Malware" },
+      { value: "chain", label: "Process Chain" },
+      { value: "phishing", label: "Phishing" },
+    ],
+  },
+  vtHighThreshold: {
+    type: "number",
+    defaultValue: 2,
+    min: 1,
+  },
+  vtCriticalThreshold: {
+    type: "number",
+    defaultValue: 10,
+    min: 1,
+  },
+  mbAutoEscalate: {
+    type: "checkbox",
+    defaultValue: true,
+    checkboxLabel: "Auto-escalate MalwareBazaar confirmed signatures",
+  },
+  otxMinPulses: {
+    type: "number",
+    defaultValue: 1,
+    min: 1,
+  },
+  useFleetConfig: {
+    type: "checkbox",
+    defaultValue: true,
+    checkboxLabel:
+      "Sync thresholds & AI config from fleet-monitor runtime-config",
+  },
+  "soar-ai-triage:provider": {
+    type: "select",
+    defaultValue: "google",
+    options: [
+      { value: "google", label: "Google Gemini" },
+      { value: "openai", label: "OpenAI" },
+      { value: "anthropic", label: "Anthropic" },
+      { value: "pollinations", label: "Pollinations" },
+      { value: "experiential", label: "Experiential" },
+      { value: "custom", label: "Custom OpenAI-Compatible" },
+    ],
+  },
+  fallbackProvider: {
+    type: "select",
+    defaultValue: "",
+    options: [
+      { value: "", label: "None" },
+      { value: "google", label: "Google Gemini" },
+      { value: "openai", label: "OpenAI" },
+      { value: "anthropic", label: "Anthropic" },
+      { value: "pollinations", label: "Pollinations" },
+      { value: "experiential", label: "Experiential" },
+      { value: "custom", label: "Custom" },
+    ],
+  },
+  fallbackModel: {
+    type: "text",
+    placeholder: "Fallback model ID",
+  },
+  fallbackApiKey: {
+    type: "vault",
+    placeholder: "vault:fallback-ai-key or empty for env",
+    suggestedKeyName: "fallback-ai-key",
+  },
+  fallbackBaseUrl: {
+    type: "text",
+    placeholder: "https://api.example.com/v1",
+    mono: true,
+  },
+  "soar-telegram-hitl:operation": {
+    type: "select",
+    defaultValue: "send_alert",
+    options: [
+      { value: "send_alert", label: "Send Alert (with HITL buttons)" },
+      { value: "send_info", label: "Send Info (silent)" },
+      { value: "parse_callback", label: "Parse Callback Query" },
+      { value: "answer_callback", label: "Answer Callback Query" },
+      { value: "edit_message", label: "Edit Decision Message" },
+      { value: "send_escalation", label: "Send SLA Escalation" },
+    ],
+  },
+  botToken: {
+    type: "vault",
+    placeholder: "vault:telegram-bot-token (or env TELEGRAM_BOT_TOKEN)",
+    suggestedKeyName: "telegram-bot-token",
+  },
+  chatId: {
+    type: "text",
+    placeholder: "Telegram Chat ID (or env TELEGRAM_CHAT_ID)",
+    mono: true,
+  },
+  "soar-fleet-action:operation": {
+    type: "select",
+    defaultValue: "log_event",
+    options: [
+      { value: "log_event", label: "Log Event (/webhook-log)" },
+      { value: "quarantine", label: "Queue File Quarantine" },
+      { value: "sinkhole", label: "Queue Domain Sinkhole" },
+      {
+        value: "register_pending",
+        label: "Register Pending HITL (/decision/pending)",
+      },
+      {
+        value: "resolve_decision",
+        label: "Resolve HITL Decision (/decision/resolve)",
+      },
+      { value: "check_overdue", label: "Check Overdue HITL Decisions" },
+      { value: "mark_escalated", label: "Mark Overdue Decisions Escalated" },
+      {
+        value: "execute_callback_ar",
+        label: "Execute Callback AR (Quarantine/Sinkhole)",
+      },
+    ],
+  },
+  dryRun: {
+    type: "checkbox",
+    defaultValue: false,
+    checkboxLabel: "Dry-run mode (skip external HTTP side effects)",
   },
 };
 

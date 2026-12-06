@@ -67,8 +67,19 @@ pub trait FlowRepository: Send + Sync {
         path: &str,
     ) -> Result<Option<HookMatch>, StorageError>;
 
+    /// Finds the most recently deployed hook route matching `method` (or `ANY`)
+    /// and `path` across all deployed flows (used by `/webhook/{slug}` compat).
+    async fn find_hook_route_by_slug(
+        &self,
+        method: &str,
+        path: &str,
+    ) -> Result<Option<SlugHookMatch>, StorageError>;
+
     /// Returns the deployed snapshot of a flow, if it is deployed.
     async fn get_deployment(&self, flow_id: Uuid) -> Result<Option<Flow>, StorageError>;
+
+    /// Lists all active deployment snapshots `(flow_id, user_id, snapshot)`.
+    async fn list_deployments(&self) -> Result<Vec<(Uuid, Uuid, Flow)>, StorageError>;
 
     /// Removes a flow's deployment snapshot and all of its hook routes.
     async fn undeploy_flow(&self, flow_id: Uuid) -> Result<(), StorageError>;
@@ -77,6 +88,17 @@ pub trait FlowRepository: Send + Sync {
 /// A matched hook route: who owns it and which trigger node it is bound to.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HookMatch {
+    /// Owner of the deployed flow (scopes vault access).
+    pub user_id: Uuid,
+    /// Canvas id of the trigger node that declared the route.
+    pub node_id: String,
+}
+
+/// A matched slug hook route across all deployed flows (`/webhook/{slug}`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SlugHookMatch {
+    /// Deployed flow id.
+    pub flow_id: Uuid,
     /// Owner of the deployed flow (scopes vault access).
     pub user_id: Uuid,
     /// Canvas id of the trigger node that declared the route.
@@ -150,6 +172,20 @@ pub trait ExecutionRepository: Send + Sync {
         duration_ms: u64,
         error: Option<&str>,
     ) -> Result<(), StorageError>;
+
+    /// Records the end of an execution along with per-node execution logs JSON.
+    async fn record_completion_with_logs(
+        &self,
+        execution_id: Uuid,
+        status: &str,
+        duration_ms: u64,
+        error: Option<&str>,
+        node_logs: Option<&serde_json::Value>,
+    ) -> Result<(), StorageError> {
+        let _ = node_logs;
+        self.record_completion(execution_id, status, duration_ms, error)
+            .await
+    }
 
     /// Marks executions still `running` that started before `started_before`
     /// as `stopped` with `reason`, returning how many were updated. Called at

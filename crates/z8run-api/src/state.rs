@@ -1,8 +1,9 @@
 //! Application shared state.
 
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use tokio::sync::RwLock;
+use uuid::Uuid;
 use z8run_core::engine::FlowEngine;
 use z8run_core::nodes::http_out::{self, WebhookResponders};
 use z8run_storage::credential_vault::CredentialVault;
@@ -28,6 +29,8 @@ pub struct AppState {
     pub webhook_responders: WebhookResponders,
     /// Body, concurrency and time limits for public hooks (A-06).
     pub hook_limits: crate::hook_limits::HookLimits,
+    /// Per-flow monotonic deployment epoch to prevent stop/cron launch races.
+    deployment_epochs: Mutex<HashMap<Uuid, u64>>,
     /// WASM plugins registered with the engine, listed in the editor.
     plugin_nodes: std::sync::RwLock<Vec<z8run_runtime::PluginManifest>>,
 }
@@ -63,8 +66,27 @@ impl AppState {
             port,
             webhook_responders: responders,
             hook_limits: crate::hook_limits::HookLimits::from_env(),
+            deployment_epochs: Mutex::new(HashMap::new()),
             plugin_nodes: std::sync::RwLock::new(Vec::new()),
         }
+    }
+
+    pub fn deployment_epoch(&self, flow_id: Uuid) -> u64 {
+        *self
+            .deployment_epochs
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&flow_id)
+            .unwrap_or(&0)
+    }
+
+    pub fn bump_deployment_epoch(&self, flow_id: Uuid) {
+        let mut map = self
+            .deployment_epochs
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let entry = map.entry(flow_id).or_insert(0);
+        *entry = entry.wrapping_add(1);
     }
 
     /// Records the plugins registered with the engine at startup.

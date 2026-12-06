@@ -22,7 +22,7 @@ const CSP: &str = "default-src 'self'; connect-src 'self' ws: wss:; img-src 'sel
                    base-uri 'self'; frame-ancestors 'self'";
 
 /// Server routes; unmatched paths under them are API 404s, never the SPA.
-const API_PREFIXES: &[&str] = &["/api", "/auth", "/hook", "/ws"];
+const API_PREFIXES: &[&str] = &["/api", "/auth", "/hook", "/webhook", "/healthz", "/ws"];
 
 /// Router fallback serving the embedded UI.
 #[cfg(feature = "embed-ui")]
