@@ -8,7 +8,10 @@ use std::time::Duration;
 use reqwest::Method;
 use serde_json::{json, Value};
 
-use super::soar_common::{env_non_empty, http_json, resolve_fleet_url};
+use super::soar_common::{
+    env_non_empty, http_json, normalize_url_key, resolve_fleet_url, resolve_misp_url,
+    resolve_trusted_token,
+};
 use super::soar_fleet::extract_valid_domain;
 use crate::configure_fields;
 use crate::engine::NodeExecutor;
@@ -25,15 +28,6 @@ pub struct SoarCacheNode {
     misp_url: String,
     urlscan_wait_ms: u64,
     dry_run: bool,
-}
-
-fn resolve_misp_url(configured: &str) -> String {
-    let base = if !configured.trim().is_empty() {
-        configured.trim().to_string()
-    } else {
-        env_non_empty("MISP_INDEX_URL").unwrap_or_else(|| "http://127.0.0.1:8090".to_string())
-    };
-    base.trim_end_matches('/').to_string()
 }
 
 fn gsb_label(threat_type: &str) -> &str {
@@ -112,7 +106,11 @@ async fn fetch_otx(hash: &str) -> Value {
 }
 
 async fn fetch_misp(misp_url: &str, hash: &str) -> Value {
-    let tok = env_non_empty("MISP_INDEX_TOKEN").or_else(|| env_non_empty("MISP_API_TOKEN"));
+    let tok = resolve_trusted_token(
+        misp_url,
+        &resolve_misp_url(""),
+        &["MISP_INDEX_TOKEN", "MISP_API_TOKEN"],
+    );
     let extra: Vec<(&str, &str)> = match tok.as_deref() {
         Some(t) => vec![("X-MISP-Token", t)],
         None => Vec::new(),
@@ -267,7 +265,11 @@ pub fn build_vt_store_payload(hash: &str, vt_response: &Value) -> Option<Value> 
 impl NodeExecutor for SoarCacheNode {
     async fn process(&self, msg: FlowMessage) -> Z8Result<Vec<FlowMessage>> {
         let fleet = resolve_fleet_url(&self.fleet_url);
-        let token = env_non_empty("FLEET_COMMAND_TOKEN");
+        let token = resolve_trusted_token(
+            &fleet,
+            &resolve_fleet_url(""),
+            &["FLEET_COMMAND_TOKEN"],
+        );
         let mut out_payload = msg.payload.clone();
 
         match self.operation.as_str() {
@@ -344,7 +346,9 @@ impl NodeExecutor for SoarCacheNode {
                     .unwrap_or("");
                 let vt_body = msg.payload.get("vt").unwrap_or(&msg.payload);
                 let mut stored = "skipped";
-                if let Some(payload) = build_vt_store_payload(hash, vt_body) {
+                if self.dry_run {
+                    stored = "dry_run";
+                } else if let Some(payload) = build_vt_store_payload(hash, vt_body) {
                     if let Ok((200..=299, _)) = http_json(
                         Method::POST,
                         &format!("{fleet}/api/vt-cache/store"),
@@ -378,8 +382,8 @@ impl NodeExecutor for SoarCacheNode {
                     .and_then(|v| v.as_str())
                     .unwrap_or("000");
                 let mut dup = false;
-                if !url.is_empty() {
-                    let key = format!("phish|{}|{}", agent_id, url.to_lowercase());
+                if !self.dry_run && !url.is_empty() {
+                    let key = format!("phish-cache|{}|{}", agent_id, normalize_url_key(url));
                     if let Ok((200..=299, resp)) = http_json(
                         Method::POST,
                         &format!("{fleet}/api/seen"),
@@ -509,6 +513,8 @@ impl NodeExecutor for SoarCacheNode {
                 let mut checked: usize = 0;
                 let mut blocked: Vec<Value> = Vec::new();
                 let mut review: Vec<Value> = Vec::new();
+                let mut incomplete: usize = 0;
+                let mut failed: Vec<Value> = Vec::new();
 
                 for item in &items {
                     let url = item
@@ -521,14 +527,14 @@ impl NodeExecutor for SoarCacheNode {
                     }
                     checked += 1;
 
+                    let seen_key = format!("proaktif|{}", normalize_url_key(url));
                     if !self.dry_run {
-                        let key = format!("proaktif|{}", url.to_ascii_lowercase());
                         if let Ok((200..=299, resp)) = http_json(
                             Method::POST,
                             &format!("{fleet}/api/seen"),
                             token.as_deref(),
                             &[],
-                            Some(&json!({ "key": key, "window_secs": 86400 })),
+                            Some(&json!({ "key": seen_key, "window_secs": 3600, "peek": true })),
                             5000,
                         )
                         .await
@@ -539,7 +545,7 @@ impl NodeExecutor for SoarCacheNode {
                         }
                     }
 
-                    let (gsb_threat, gsb_type) = if self.dry_run {
+                    let gsb_outcome: Option<(bool, String)> = if self.dry_run {
                         let th = item
                             .get("gsb_threat")
                             .and_then(|v| v.as_bool())
@@ -549,25 +555,47 @@ impl NodeExecutor for SoarCacheNode {
                             .and_then(|v| v.as_str())
                             .unwrap_or("MALWARE")
                             .to_string();
-                        (th, tp)
+                        Some((th, tp))
                     } else {
                         let gsb = fetch_gsb_url(url).await;
-                        let first_match = gsb
-                            .pointer("/body/matches/0")
-                            .filter(|v| !v.is_null());
-                        match first_match {
-                            Some(m) => (
+                        let st = gsb.get("statusCode").and_then(|v| v.as_u64()).unwrap_or(0);
+                        let gbody = gsb.get("body").unwrap_or(&Value::Null);
+                        if !(200..300).contains(&st) || !gbody.is_object() {
+                            None
+                        } else if let Some(m) = gbody
+                            .get("matches")
+                            .and_then(|v| v.as_array())
+                            .and_then(|a| a.first())
+                        {
+                            Some((
                                 true,
                                 m.get("threatType")
                                     .and_then(|v| v.as_str())
                                     .unwrap_or("THREAT")
                                     .to_string(),
-                            ),
-                            None => (false, String::new()),
+                            ))
+                        } else {
+                            Some((false, String::new()))
                         }
                     };
 
+                    let Some((gsb_threat, gsb_type)) = gsb_outcome else {
+                        incomplete += 1;
+                        continue;
+                    };
+
                     if !gsb_threat {
+                        if !self.dry_run {
+                            let _ = http_json(
+                                Method::POST,
+                                &format!("{fleet}/api/seen"),
+                                token.as_deref(),
+                                &[],
+                                Some(&json!({ "key": seen_key, "window_secs": 3600 })),
+                                5000,
+                            )
+                            .await;
+                        }
                         continue;
                     }
 
@@ -603,12 +631,35 @@ impl NodeExecutor for SoarCacheNode {
                                         ok_count += 1;
                                     }
                                 }
+                                if ok_count == 0 {
+                                    failed.push(json!({
+                                        "url": url,
+                                        "domain": domain,
+                                        "type": threat_label,
+                                        "reason": if active_agent_ids.is_empty() {
+                                            "no active agents"
+                                        } else {
+                                            "command dispatch failed"
+                                        },
+                                    }));
+                                    continue;
+                                }
+                                let _ = http_json(
+                                    Method::POST,
+                                    &format!("{fleet}/api/seen"),
+                                    token.as_deref(),
+                                    &[],
+                                    Some(&json!({ "key": seen_key, "window_secs": 3600 })),
+                                    5000,
+                                )
+                                .await;
                             }
                             blocked.push(json!({
                                 "url": url,
                                 "domain": domain,
                                 "type": threat_label,
                                 "agents": ok_count,
+                                "simulated": self.dry_run,
                             }));
                         }
                     }
@@ -622,7 +673,9 @@ impl NodeExecutor for SoarCacheNode {
                             "checked": checked,
                             "total_checked": checked,
                             "blocked": [],
-                            "review": []
+                            "review": [],
+                            "failed": failed,
+                            "incomplete": incomplete
                         }),
                     )]);
                 }
@@ -634,6 +687,9 @@ impl NodeExecutor for SoarCacheNode {
                 if !review.is_empty() {
                     parts.push_str(&format!("REVIEW {} | ", review.len()));
                 }
+                if !failed.is_empty() {
+                    parts.push_str(&format!("GAGAL {} | ", failed.len()));
+                }
                 parts.push_str(&format!("Total dicek {checked}"));
 
                 Ok(vec![msg.derive(
@@ -644,6 +700,8 @@ impl NodeExecutor for SoarCacheNode {
                         "total_checked": checked,
                         "blocked": blocked,
                         "review": review,
+                        "failed": failed,
+                        "incomplete": incomplete,
                         "message": parts,
                     }),
                 )])

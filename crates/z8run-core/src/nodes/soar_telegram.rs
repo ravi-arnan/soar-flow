@@ -12,7 +12,8 @@ use reqwest::Method;
 use serde_json::{json, Value};
 
 use super::soar_common::{
-    env_non_empty, http_json, resolve_alert_log_url, unwrap_trigger_body,
+    env_non_empty, http_json, resolve_alert_log_url, resolve_trusted_token, sanitize_diagnostic,
+    unwrap_trigger_body,
 };
 use crate::configure_fields;
 use crate::engine::NodeExecutor;
@@ -81,19 +82,22 @@ pub fn parse_telegram_callback(raw: &Value) -> Value {
         .map(|m| unescape_md(m.as_str()))
         .unwrap_or_default();
 
+    let recognized = matches!(action, "q" | "iso" | "pblk" | "a" | "f" | "pign" | "ign");
     let is_phishing = action == "pblk" || action == "pign";
     let do_block = action == "q" || action == "iso" || action == "pblk";
     let registry_action = match action {
         "q" | "iso" => "quarantine",
         "pblk" => "sinkhole",
         "a" => "acknowledged",
-        _ => "false_positive",
+        "f" | "pign" | "ign" => "false_positive",
+        _ => "unknown",
     };
     let log_status = match action {
         "q" | "iso" => "analyst-quarantine",
         "pblk" => "analyst-sinkhole",
         "a" => "analyst-ack",
-        _ => "analyst-fp",
+        "f" | "pign" | "ign" => "analyst-fp",
+        _ => "unknown",
     };
 
     let wita = FixedOffset::east_opt(8 * 3600).unwrap();
@@ -111,6 +115,7 @@ pub fn parse_telegram_callback(raw: &Value) -> Value {
     json!({
         "decidedAt": decided_at,
         "action": action,
+        "recognized": recognized,
         "doBlock": do_block,
         "isPhishing": is_phishing,
         "registryAction": registry_action,
@@ -282,9 +287,13 @@ impl NodeExecutor for SoarTelegramNode {
                     .get("decision_action")
                     .and_then(|v| v.as_str())
                     .unwrap_or("selesai");
-                let new_text = format!(
-                    "{orig}\n\nKeputusan: {action} oleh {analyst} pada {decided_at} WITA"
+                let footer = format!(
+                    "\n\nKeputusan: {action} oleh {analyst} pada {decided_at} WITA"
                 );
+                let footer_chars = footer.chars().count();
+                let max_orig = 4096usize.saturating_sub(footer_chars);
+                let orig_trimmed: String = orig.chars().take(max_orig).collect();
+                let new_text = format!("{orig_trimmed}{footer}");
                 (
                     "editMessageText",
                     json!({
@@ -342,62 +351,126 @@ impl NodeExecutor for SoarTelegramNode {
         };
 
         let mut out = msg.payload.clone();
-        if self.dry_run || bot_token.is_empty() {
+        if self.dry_run {
             if let Some(obj) = out.as_object_mut() {
                 obj.insert(
                     "telegram_result".into(),
                     json!({
-                        "ok": self.dry_run,
-                        "dry_run": self.dry_run,
+                        "ok": true,
+                        "dry_run": true,
                         "method": tg_method,
                         "payload": tg_body,
-                        "skipped_reason": if self.dry_run { Value::Null } else { json!("TELEGRAM_BOT_TOKEN empty") }
                     }),
                 );
             }
             return Ok(vec![msg.derive(msg.source_node, "output", out)]);
         }
 
-        let tg_url = format!("https://api.telegram.org/bot{bot_token}/{tg_method}");
-        match http_json(Method::POST, &tg_url, None, &[], Some(&tg_body), 10000).await {
-            Ok((status, resp)) => {
-                let ok = (200..300).contains(&status)
-                    && resp.get("ok").and_then(|v| v.as_bool()).unwrap_or(true);
-                if matches!(
-                    self.operation.as_str(),
-                    "send_alert" | "send_info" | "send_escalation"
-                ) {
-                    let al_url = resolve_alert_log_url(&self.alert_log_url);
-                    let al_tok = env_non_empty("ALERT_LOG_TOKEN");
-                    let _ = http_json(
-                        Method::POST,
-                        &format!("{al_url}/log"),
-                        al_tok.as_deref(),
-                        &[],
-                        Some(&json!({
-                            "ts": chrono::Utc::now().to_rfc3339(),
-                            "workflow": "SOAR Flow",
-                            "node": self.name,
-                            "severity": msg.payload.get("severity").cloned().unwrap_or(json!("INFO")),
-                            "telegram_ok": ok,
-                        })),
-                        4000,
-                    )
-                    .await;
-                }
-                if let Some(obj) = out.as_object_mut() {
-                    obj.insert("telegram_result".into(), resp);
-                }
-                let port = if ok { "output" } else { "error" };
-                Ok(vec![msg.derive(msg.source_node, port, out)])
+        if bot_token.is_empty() {
+            if let Some(obj) = out.as_object_mut() {
+                obj.insert(
+                    "telegram_error".into(),
+                    json!("TELEGRAM_BOT_TOKEN empty"),
+                );
             }
-            Err(e) => {
-                if let Some(obj) = out.as_object_mut() {
-                    obj.insert("telegram_error".into(), json!(e));
+            return Ok(vec![msg.derive(msg.source_node, "error", out)]);
+        }
+
+        let tg_url = format!("https://api.telegram.org/bot{bot_token}/{tg_method}");
+        let mut send_bodies = vec![tg_body.clone()];
+        if tg_method == "sendMessage" {
+            if let Some(full_text) = tg_body.get("text").and_then(|v| v.as_str()) {
+                if full_text.chars().count() > 4096 {
+                    let chunks = split_telegram_text(full_text, 4096);
+                    send_bodies.clear();
+                    for (idx, chunk) in chunks.iter().enumerate() {
+                        let mut b = tg_body.clone();
+                        b["text"] = json!(chunk);
+                        if idx + 1 < chunks.len() {
+                            if let Some(map) = b.as_object_mut() {
+                                map.remove("reply_markup");
+                            }
+                        }
+                        send_bodies.push(b);
+                    }
                 }
-                Ok(vec![msg.derive(msg.source_node, "error", out)])
             }
         }
+
+        let mut last_status: u16 = 0;
+        let mut last_resp = Value::Null;
+        let mut last_err: Option<String> = None;
+        for b in &send_bodies {
+            match http_json(Method::POST, &tg_url, None, &[], Some(b), 10000).await {
+                Ok((status, resp)) => {
+                    last_status = status;
+                    last_resp = resp.clone();
+                    let chunk_ok = (200..300).contains(&status)
+                        && resp.get("ok").and_then(|v| v.as_bool()).unwrap_or(true);
+                    if !chunk_ok {
+                        last_err = Some(format!("HTTP {status}"));
+                        break;
+                    }
+                }
+                Err(e) => {
+                    last_err = Some(sanitize_diagnostic(&e, &[&bot_token]));
+                    break;
+                }
+            }
+        }
+
+        let ok = last_err.is_none() && (200..300).contains(&last_status);
+        if !ok && tg_method == "editMessageText" {
+            let clear_url = format!("https://api.telegram.org/bot{bot_token}/editMessageReplyMarkup");
+            let clear_body = json!({
+                "chat_id": tg_body["chat_id"],
+                "message_id": tg_body["message_id"],
+                "reply_markup": { "inline_keyboard": [] }
+            });
+            let _ = http_json(Method::POST, &clear_url, None, &[], Some(&clear_body), 5000).await;
+        }
+
+        if matches!(
+            self.operation.as_str(),
+            "send_alert" | "send_info" | "send_escalation"
+        ) {
+            let al_url = resolve_alert_log_url(&self.alert_log_url);
+            let al_tok = resolve_trusted_token(
+                &al_url,
+                &resolve_alert_log_url(""),
+                &["ALERT_LOG_TOKEN"],
+            );
+            let _ = http_json(
+                Method::POST,
+                &format!("{al_url}/log"),
+                al_tok.as_deref(),
+                &[],
+                Some(&json!({
+                    "ts": chrono::Utc::now().to_rfc3339(),
+                    "workflow": "SOAR Flow",
+                    "node": self.name,
+                    "severity": msg.payload.get("severity").cloned().unwrap_or(json!("INFO")),
+                    "telegram_ok": ok,
+                })),
+                4000,
+            )
+            .await;
+        }
+
+        if let Some(err) = last_err {
+            if let Some(obj) = out.as_object_mut() {
+                obj.insert("telegram_error".into(), json!(err));
+                if !last_resp.is_null() {
+                    obj.insert("telegram_result".into(), last_resp);
+                }
+            }
+            return Ok(vec![msg.derive(msg.source_node, "error", out)]);
+        }
+
+        if let Some(obj) = out.as_object_mut() {
+            obj.insert("telegram_result".into(), last_resp);
+        }
+        Ok(vec![msg.derive(msg.source_node, "output", out)])
     }
 
     async fn configure(&mut self, config: Value) -> Z8Result<()> {
@@ -430,6 +503,30 @@ impl NodeExecutor for SoarTelegramNode {
     fn node_type(&self) -> &str {
         "soar-telegram-hitl"
     }
+}
+
+fn split_telegram_text(text: &str, max_chars: usize) -> Vec<String> {
+    let mut chunks = Vec::new();
+    let mut remaining = text;
+    while remaining.chars().count() > max_chars {
+        let byte_limit = remaining
+            .char_indices()
+            .nth(max_chars)
+            .map(|(idx, _)| idx)
+            .unwrap_or(remaining.len());
+        let slice = &remaining[..byte_limit];
+        let cut = slice
+            .rfind('\n')
+            .or_else(|| slice.rfind(' '))
+            .filter(|&p| p > 0)
+            .unwrap_or(byte_limit);
+        chunks.push(remaining[..cut].trim_end().to_string());
+        remaining = remaining[cut..].trim_start();
+    }
+    if !remaining.is_empty() {
+        chunks.push(remaining.to_string());
+    }
+    chunks
 }
 
 node_factory!(SoarTelegramNodeFactory, SoarTelegramNode, "soar-telegram-hitl", {
@@ -481,7 +578,14 @@ mod tests {
             "callback_query": { "data": "a:010:chain:110001:010" }
         }));
         assert_eq!(ack["registryAction"], "acknowledged");
+        assert_eq!(ack["recognized"], true);
         assert_eq!(ack["doBlock"], false);
+
+        let unk = parse_telegram_callback(&json!({
+            "callback_query": { "data": "bogus:010:deadbeef" }
+        }));
+        assert_eq!(unk["recognized"], false);
+        assert_eq!(unk["registryAction"], "unknown");
     }
 
     #[tokio::test]
@@ -513,5 +617,41 @@ mod tests {
         let kb = &out[0].payload["telegram_result"]["payload"]["reply_markup"]["inline_keyboard"][0];
         assert_eq!(kb[0]["callback_data"], "q:010:deadbeef12345678");
         assert_eq!(kb[1]["callback_data"], "f:010:deadbeef12345678");
+    }
+
+    #[tokio::test]
+    async fn missing_bot_token_when_not_dry_run_routes_to_error() {
+        let node = SoarTelegramNode {
+            name: "tg".into(),
+            operation: "send_info".into(),
+            bot_token: String::new(),
+            chat_id: "123".into(),
+            alert_log_url: String::new(),
+            dry_run: false,
+        };
+        if env_non_empty("TELEGRAM_BOT_TOKEN").is_some() {
+            return;
+        }
+        let msg = FlowMessage::new(
+            Uuid::now_v7(),
+            "output",
+            json!({ "message": "info test" }),
+            Uuid::now_v7(),
+        );
+        let out = node.process(msg).await.unwrap();
+        assert_eq!(out[0].source_port, "error");
+        assert_eq!(out[0].payload["telegram_error"], "TELEGRAM_BOT_TOKEN empty");
+    }
+
+    #[test]
+    fn split_telegram_text_chunks_long_messages_at_char_boundaries() {
+        let long = "Baris \u{00e9}satu ".repeat(600);
+        let chunks = split_telegram_text(&long, 4096);
+        assert!(chunks.len() >= 2);
+        assert!(chunks.iter().all(|c| c.chars().count() <= 4096));
+        assert_eq!(
+            chunks.join(" ").split_whitespace().collect::<Vec<_>>(),
+            long.split_whitespace().collect::<Vec<_>>()
+        );
     }
 }

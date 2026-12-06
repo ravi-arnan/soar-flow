@@ -1,7 +1,8 @@
 //! Background cron and timer scheduler for deployed flows.
 //!
 //! Periodically inspects deployed flow snapshots for `cron-trigger` and `timer`
-//! nodes and fires their downstream branches via `FlowEngine`.
+//! nodes (15s tick cadence; assumes single-instance scheduler deployment with SQLite WAL)
+//! and fires their downstream branches via `FlowEngine`.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -148,14 +149,14 @@ fn timer_interval_ms(config: &serde_json::Value) -> u64 {
     let raw = config
         .get("interval")
         .and_then(|v| v.as_u64())
-        .unwrap_or(60)
-        .max(1);
-    let unit = config.get("unit").and_then(|v| v.as_str()).unwrap_or("s");
-    match unit {
+        .unwrap_or(5000);
+    let unit = config.get("unit").and_then(|v| v.as_str()).unwrap_or("ms");
+    let ms = match unit {
         "m" => raw.saturating_mul(60_000),
         "s" => raw.saturating_mul(1_000),
-        _ => raw.max(1_000),
-    }
+        _ => raw,
+    };
+    ms.max(100)
 }
 
 async fn fire_scheduled_node(
@@ -166,6 +167,7 @@ async fn fire_scheduled_node(
     node_id: &str,
     payload: serde_json::Value,
 ) {
+    let epoch_before = state.deployment_epoch(flow_id);
     let (mut exec_flow, id_map) =
         match canvas_to_flow(snapshot, owner_id, state.vault.as_ref()).await {
             Ok(res) => res,
@@ -179,6 +181,19 @@ async fn fire_scheduled_node(
         return;
     };
     restrict_to_trigger(&mut exec_flow, trigger_id);
+
+    // Abort launch if the flow was stopped or undeployed while awaiting vault resolution.
+    if state.deployment_epoch(flow_id) != epoch_before {
+        debug!(flow_id = %flow_id, node_id, "Scheduled launch aborted because deployment epoch changed");
+        return;
+    }
+    match state.storage.get_deployment(flow_id).await {
+        Ok(Some(_)) => {}
+        _ => {
+            debug!(flow_id = %flow_id, node_id, "Scheduled launch aborted because flow is no longer deployed");
+            return;
+        }
+    }
 
     let trace_id = Uuid::now_v7();
     let msg = FlowMessage::new(Uuid::nil(), "schedule", payload, trace_id);
@@ -210,7 +225,11 @@ pub fn parse_timezone_offset(tz: &str) -> Option<FixedOffset> {
         }
         "Asia/Jakarta" | "Asia/Bangkok" | "WIB" => FixedOffset::east_opt(7 * 3600),
         "Asia/Jayapura" | "Asia/Tokyo" | "WIT" => FixedOffset::east_opt(9 * 3600),
-        _ if (t.starts_with('+') || t.starts_with('-')) && t.len() == 6 && &t[3..4] == ":" => {
+        _ if t.is_ascii()
+            && (t.starts_with('+') || t.starts_with('-'))
+            && t.len() == 6
+            && &t[3..4] == ":" =>
+        {
             let sign = if t.starts_with('-') { -1 } else { 1 };
             let hrs: i32 = t[1..3].parse().ok()?;
             let mins: i32 = t[4..6].parse().ok()?;
@@ -307,7 +326,10 @@ fn parse_cron_field(field: &str, min: u32, max: u32) -> Result<Vec<bool>, String
         let mut v = start;
         while v <= end {
             allowed[v as usize] = true;
-            v += step;
+            match v.checked_add(step) {
+                Some(next) => v = next,
+                None => break,
+            }
         }
     }
     Ok(allowed)
@@ -334,5 +356,15 @@ mod tests {
         let top = wita.with_ymd_and_hms(2026, 12, 7, 9, 0, 0).unwrap();
         assert!(cron_matches("0 * * * *", top).unwrap());
         assert!(cron_matches("*/5 * * * *", top).unwrap());
+
+        // Non-ASCII timezone input must fail cleanly without panicking
+        assert!(parse_timezone_offset("+é2:00").is_none());
+        // Step near u32::MAX must not panic on overflow
+        let mset = parse_cron_field("1/4294967295", 0, 59).unwrap();
+        assert!(mset[1]);
+        assert!(!mset[2]);
+        // Timer defaults align with TimerNode
+        assert_eq!(timer_interval_ms(&serde_json::json!({})), 5000);
+        assert_eq!(timer_interval_ms(&serde_json::json!({"interval": 10})), 100);
     }
 }

@@ -8,7 +8,7 @@ use reqwest::Method;
 use serde_json::{json, Value};
 
 use super::soar_common::{
-    env_non_empty, http_json, resolve_alert_log_url, resolve_fleet_url,
+    http_json, is_system_file_path, resolve_alert_log_url, resolve_fleet_url, resolve_trusted_token,
 };
 use crate::configure_fields;
 use crate::engine::NodeExecutor;
@@ -80,13 +80,33 @@ pub fn extract_valid_domain(raw: &str) -> Result<String, &'static str> {
     Ok(domain)
 }
 
+fn first_non_blank(payload: &Value, keys: &[&str]) -> String {
+    for k in keys {
+        if let Some(s) = payload.get(*k).and_then(|v| v.as_str()) {
+            let trimmed = s.trim();
+            if !trimmed.is_empty() {
+                return trimmed.to_string();
+            }
+        }
+    }
+    String::new()
+}
+
 #[async_trait::async_trait]
 impl NodeExecutor for SoarFleetNode {
     async fn process(&self, msg: FlowMessage) -> Z8Result<Vec<FlowMessage>> {
         let fleet = resolve_fleet_url(&self.fleet_url);
-        let fleet_tok = env_non_empty("FLEET_COMMAND_TOKEN");
+        let fleet_tok = resolve_trusted_token(
+            &fleet,
+            &resolve_fleet_url(""),
+            &["FLEET_COMMAND_TOKEN"],
+        );
         let al_url = resolve_alert_log_url(&self.alert_log_url);
-        let al_tok = env_non_empty("ALERT_LOG_TOKEN");
+        let al_tok = resolve_trusted_token(
+            &al_url,
+            &resolve_alert_log_url(""),
+            &["ALERT_LOG_TOKEN"],
+        );
         let mut out = msg.payload.clone();
 
         match self.operation.as_str() {
@@ -107,7 +127,10 @@ impl NodeExecutor for SoarFleetNode {
                 )
                 .await;
                 if let Some(obj) = out.as_object_mut() {
-                    obj.insert("fleet_logged".into(), json!(res.is_ok()));
+                    obj.insert(
+                        "fleet_logged".into(),
+                        json!(matches!(res, Ok((200..=299, _)))),
+                    );
                 }
                 Ok(vec![msg.derive(msg.source_node, "output", out)])
             }
@@ -170,13 +193,8 @@ impl NodeExecutor for SoarFleetNode {
                 Ok(vec![msg.derive(msg.source_node, "output", out)])
             }
             "sinkhole" => {
-                let raw_target = msg
-                    .payload
-                    .get("domain")
-                    .or_else(|| msg.payload.get("url"))
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("");
-                match extract_valid_domain(raw_target) {
+                let raw_target = first_non_blank(&msg.payload, &["domain", "url"]);
+                match extract_valid_domain(&raw_target) {
                     Err(reason) => {
                         if let Some(obj) = out.as_object_mut() {
                             obj.insert(
@@ -251,12 +269,7 @@ impl NodeExecutor for SoarFleetNode {
                     .get("decision_key")
                     .and_then(|v| v.as_str())
                     .unwrap_or("");
-                let target = msg
-                    .payload
-                    .get("filepath")
-                    .or_else(|| msg.payload.get("url"))
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("");
+                let target = first_non_blank(&msg.payload, &["filepath", "url"]);
 
                 let regist = if !is_hitl && (sev == "INFO" || tier == "observe") {
                     json!({ "attempted": false, "result": "skipped-info-observe" })
@@ -289,7 +302,10 @@ impl NodeExecutor for SoarFleetNode {
                     )
                     .await
                     {
-                        Ok((_, r)) => json!({ "attempted": true, "result": r }),
+                        Ok((200..=299, r)) => json!({ "attempted": true, "result": r }),
+                        Ok((st, r)) => {
+                            json!({ "attempted": true, "result": "failed", "status": st, "detail": r })
+                        }
                         Err(e) => json!({ "attempted": true, "result": "failed", "error": e }),
                     }
                 };
@@ -300,6 +316,12 @@ impl NodeExecutor for SoarFleetNode {
                 Ok(vec![msg.derive(msg.source_node, "output", out)])
             }
             "resolve_decision" => {
+                if msg.payload.get("recognized").and_then(|v| v.as_bool()) == Some(false) {
+                    if let Some(obj) = out.as_object_mut() {
+                        obj.insert("resolve_error".into(), json!("unrecognized callback action"));
+                    }
+                    return Ok(vec![msg.derive(msg.source_node, "error", out)]);
+                }
                 let did = msg
                     .payload
                     .get("did")
@@ -316,8 +338,10 @@ impl NodeExecutor for SoarFleetNode {
                     .and_then(|v| v.as_str())
                     .unwrap_or("analis");
 
-                let reg = if self.dry_run || did.is_empty() {
-                    json!({ "ok": self.dry_run, "found": false })
+                let (resolve_ok, reg) = if self.dry_run {
+                    (true, json!({ "ok": true, "found": true }))
+                } else if did.is_empty() {
+                    (false, json!({ "ok": false, "found": false, "error": "missing decision id" }))
                 } else {
                     match http_json(
                         Method::POST,
@@ -329,10 +353,26 @@ impl NodeExecutor for SoarFleetNode {
                     )
                     .await
                     {
-                        Ok((_, r)) => r,
-                        Err(e) => json!({ "ok": false, "found": false, "error": e }),
+                        Ok((200..=299, r)) => {
+                            let accepted = r.get("ok").and_then(|v| v.as_bool()) != Some(false);
+                            (accepted, r)
+                        }
+                        Ok((st, r)) => (
+                            false,
+                            json!({ "ok": false, "found": false, "status": st, "detail": r }),
+                        ),
+                        Err(e) => (false, json!({ "ok": false, "found": false, "error": e })),
                     }
                 };
+
+                if !resolve_ok {
+                    if let Some(obj) = out.as_object_mut() {
+                        obj.insert("registry".into(), reg);
+                        obj.insert("filePath".into(), json!(""));
+                        obj.insert("decision_action".into(), json!(""));
+                    }
+                    return Ok(vec![msg.derive(msg.source_node, "error", out)]);
+                }
 
                 let file_path = reg
                     .get("filepath")
@@ -375,16 +415,18 @@ impl NodeExecutor for SoarFleetNode {
                         "action": action,
                         "ai": format!("keputusan analis via Telegram ({analyst})"),
                     });
-                    fleet_logged = http_json(
-                        Method::POST,
-                        &format!("{fleet}/webhook-log"),
-                        fleet_tok.as_deref(),
-                        &[],
-                        Some(&log_body),
-                        5000,
-                    )
-                    .await
-                    .is_ok();
+                    fleet_logged = matches!(
+                        http_json(
+                            Method::POST,
+                            &format!("{fleet}/webhook-log"),
+                            fleet_tok.as_deref(),
+                            &[],
+                            Some(&log_body),
+                            5000,
+                        )
+                        .await,
+                        Ok((200..=299, _))
+                    );
                 }
 
                 if let Some(obj) = out.as_object_mut() {
@@ -416,11 +458,18 @@ impl NodeExecutor for SoarFleetNode {
                 .await
                 {
                     Ok((200..=299, r)) => r,
-                    _ => {
+                    Ok((st, _)) => {
                         return Ok(vec![msg.derive(
                             msg.source_node,
-                            "empty",
-                            json!({ "items": [], "count": 0 }),
+                            "error",
+                            json!({ "error": format!("alert-log overdue lookup returned HTTP {st}") }),
+                        )]);
+                    }
+                    Err(e) => {
+                        return Ok(vec![msg.derive(
+                            msg.source_node,
+                            "error",
+                            json!({ "error": format!("alert-log overdue lookup failed: {e}") }),
                         )]);
                     }
                 };
@@ -495,32 +544,60 @@ impl NodeExecutor for SoarFleetNode {
                     .and_then(|v| v.as_array())
                     .cloned()
                     .unwrap_or_default();
-                if !self.dry_run {
+                let mut escalated_count: usize = 0;
+                let mut failed_ids: Vec<String> = Vec::new();
+                let mut skipped_count: usize = 0;
+
+                if self.dry_run {
                     for it in &items {
                         let hash = it
                             .get("did")
                             .or_else(|| it.get("hash"))
                             .and_then(|v| v.as_str())
-                            .unwrap_or("");
+                            .unwrap_or("")
+                            .trim();
+                        if hash.is_empty() {
+                            skipped_count += 1;
+                        } else {
+                            escalated_count += 1;
+                        }
+                    }
+                } else {
+                    for it in &items {
+                        let hash = it
+                            .get("did")
+                            .or_else(|| it.get("hash"))
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("")
+                            .trim();
                         let agent_id = it.get("agent_id").and_then(|v| v.as_str()).unwrap_or("");
-                        if !hash.is_empty() {
-                            let _ = http_json(
-                                Method::POST,
-                                &format!("{al_url}/decision/escalate"),
-                                al_tok.as_deref(),
-                                &[],
-                                Some(&json!({ "hash": hash, "agent_id": agent_id })),
-                                5000,
-                            )
-                            .await;
+                        if hash.is_empty() {
+                            skipped_count += 1;
+                            continue;
+                        }
+                        match http_json(
+                            Method::POST,
+                            &format!("{al_url}/decision/escalate"),
+                            al_tok.as_deref(),
+                            &[],
+                            Some(&json!({ "hash": hash, "agent_id": agent_id })),
+                            5000,
+                        )
+                        .await
+                        {
+                            Ok((200..=299, _)) => escalated_count += 1,
+                            _ => failed_ids.push(hash.to_string()),
                         }
                     }
                 }
                 if let Some(obj) = out.as_object_mut() {
-                    obj.insert("escalated".into(), json!(true));
-                    obj.insert("escalated_count".into(), json!(items.len()));
+                    obj.insert("escalated".into(), json!(failed_ids.is_empty()));
+                    obj.insert("escalated_count".into(), json!(escalated_count));
+                    obj.insert("failed_ids".into(), json!(failed_ids));
+                    obj.insert("skipped_count".into(), json!(skipped_count));
                 }
-                Ok(vec![msg.derive(msg.source_node, "output", out)])
+                let port = if failed_ids.is_empty() { "output" } else { "error" };
+                Ok(vec![msg.derive(msg.source_node, port, out)])
             }
             "execute_callback_ar" => {
                 let action_raw = msg
@@ -541,16 +618,9 @@ impl NodeExecutor for SoarFleetNode {
                     !is_domain && (action_raw == "quarantine" || action_raw == "isolate");
 
                 let raw_target = if is_domain {
-                    msg.payload
-                        .get("url")
-                        .or_else(|| msg.payload.get("filePath"))
-                        .and_then(|v| v.as_str())
-                        .unwrap_or("")
+                    first_non_blank(&msg.payload, &["url", "filePath"])
                 } else {
-                    msg.payload
-                        .get("filePath")
-                        .and_then(|v| v.as_str())
-                        .unwrap_or("")
+                    first_non_blank(&msg.payload, &["filePath"])
                 };
                 let agent_id_raw = msg
                     .payload
@@ -559,7 +629,7 @@ impl NodeExecutor for SoarFleetNode {
                     .unwrap_or("001");
                 let agent_id = format!("{:0>3}", agent_id_raw);
 
-                if (!is_domain && !is_quarantine) || raw_target.trim().is_empty() {
+                if (!is_domain && !is_quarantine) || raw_target.is_empty() {
                     if let Some(obj) = out.as_object_mut() {
                         obj.insert("status".into(), json!("tanpa-ar"));
                         obj.insert("command".into(), Value::Null);
@@ -568,8 +638,20 @@ impl NodeExecutor for SoarFleetNode {
                     return Ok(vec![msg.derive(msg.source_node, "output", out)]);
                 }
 
+                if is_quarantine
+                    && (msg.payload.get("is_system_file").and_then(|v| v.as_bool()) == Some(true)
+                        || is_system_file_path(&raw_target))
+                {
+                    if let Some(obj) = out.as_object_mut() {
+                        obj.insert("status".into(), json!("skipped-system-file"));
+                        obj.insert("command".into(), json!("!quarantine-file"));
+                        obj.insert("arg".into(), json!(raw_target));
+                    }
+                    return Ok(vec![msg.derive(msg.source_node, "output", out)]);
+                }
+
                 let arg = if is_domain {
-                    match extract_valid_domain(raw_target) {
+                    match extract_valid_domain(&raw_target) {
                         Ok(d) => d,
                         Err(reason) => {
                             if let Some(obj) = out.as_object_mut() {
@@ -581,7 +663,7 @@ impl NodeExecutor for SoarFleetNode {
                         }
                     }
                 } else {
-                    raw_target.trim().to_string()
+                    raw_target
                 };
 
                 let fleet_action = if is_domain { "sinkhole" } else { "quarantine" };
@@ -742,5 +824,48 @@ mod tests {
         assert_eq!(cb_out[0].payload["command"], "!block-domain");
         assert_eq!(cb_out[0].payload["arg"], "evil-login.invalid");
         assert_eq!(cb_out[0].payload["agentId"], "003");
+
+        let cb_sys_msg = FlowMessage::new(
+            Uuid::now_v7(),
+            "output",
+            json!({
+                "action": "q",
+                "decision_action": "quarantine",
+                "filePath": "/etc/hosts",
+                "agentId": "010",
+                "analyst": "Ravi"
+            }),
+            Uuid::now_v7(),
+        );
+        let cb_sys_out = cb_node.process(cb_sys_msg).await.unwrap();
+        assert_eq!(cb_sys_out[0].source_port, "output");
+        assert_eq!(cb_sys_out[0].payload["status"], "skipped-system-file");
+    }
+
+    #[tokio::test]
+    async fn mark_escalated_dry_run_skips_empty_ids() {
+        let esc_node = SoarFleetNode {
+            name: "esc".into(),
+            operation: "mark_escalated".into(),
+            fleet_url: String::new(),
+            alert_log_url: String::new(),
+            dry_run: true,
+        };
+        let msg = FlowMessage::new(
+            Uuid::now_v7(),
+            "output",
+            json!({
+                "items": [
+                    { "hash": "dec-1", "agent_id": "009" },
+                    { "agent_id": "010" },
+                    { "did": "dec-2" }
+                ]
+            }),
+            Uuid::now_v7(),
+        );
+        let out = esc_node.process(msg).await.unwrap();
+        assert_eq!(out[0].source_port, "output");
+        assert_eq!(out[0].payload["escalated_count"], 2);
+        assert_eq!(out[0].payload["skipped_count"], 1);
     }
 }

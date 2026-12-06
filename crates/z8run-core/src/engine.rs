@@ -257,6 +257,7 @@ const SENSITIVE_PREVIEW_KEYS: &[&str] = &[
     "x_signature",
     "x_hub_signature",
     "x_hub_signature_256",
+    "x_soar_webhook_secret",
 ];
 
 fn is_sensitive_key(key: &str) -> bool {

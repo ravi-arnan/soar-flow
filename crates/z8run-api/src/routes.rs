@@ -470,6 +470,21 @@ async fn start_flow(
         .collect();
 
     if has_input_nodes {
+        for r in &hook_routes {
+            if let Some(existing) = state
+                .storage
+                .find_hook_route_by_slug(&r.method, &r.path)
+                .await
+                .map_err(ApiError::from)?
+            {
+                if existing.user_id != claims.sub {
+                    return Err(ApiError::conflict(format!(
+                        "Webhook route {} {} is already owned by another user",
+                        r.method, r.path
+                    )));
+                }
+            }
+        }
         // Flow has input/schedule nodes (http-in, webhook, cron-trigger, timer).
         // Persist an immutable snapshot plus the exact routes bound to their
         // trigger nodes. Hooks and scheduler run this snapshot, so later canvas
@@ -479,6 +494,7 @@ async fn start_flow(
             .deploy_flow(id, claims.sub, &stored_flow, &hook_routes)
             .await
             .map_err(ApiError::from)?;
+        state.bump_deployment_epoch(id);
 
         let registered_routes = hook_route_urls(&hook_routes, id);
         info!(
@@ -503,6 +519,7 @@ async fn start_flow(
             .undeploy_flow(id)
             .await
             .map_err(ApiError::from)?;
+        state.bump_deployment_epoch(id);
         state.hook_limits.release(id);
 
         let trace_id = state
@@ -894,6 +911,7 @@ async fn stop_flow(
         .map_err(ApiError::from)?;
 
     state.engine.stop(id).await.map_err(ApiError::from)?;
+    state.bump_deployment_epoch(id);
 
     // Stopping also retires the flow's public hooks; before this, a "stopped"
     // flow kept accepting webhook requests.
@@ -1318,6 +1336,13 @@ pub async fn soar_webhook_handler(
                 .ok()
                 .filter(|s| !s.trim().is_empty())
         });
+    let allow_unauth = matches!(
+        std::env::var("SOAR_WEBHOOK_ALLOW_UNAUTH")
+            .ok()
+            .as_deref()
+            .map(str::trim),
+        Some("1") | Some("true") | Some("TRUE")
+    );
 
     if let Some(expected) = expected_secret {
         let provided = headers
@@ -1331,6 +1356,12 @@ pub async fn soar_webhook_handler(
                 Json(serde_json::json!({"error": "Unauthorized: invalid or missing X-SOAR-Webhook-Secret"})),
             );
         }
+    } else if !allow_unauth {
+        warn!(slug = %slug, "SOAR webhook rejected: webhook secret not configured");
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(serde_json::json!({"error": "Webhook secret not configured"})),
+        );
     }
 
     let sub_path = normalize_hook_path(&slug);
@@ -1450,13 +1481,15 @@ pub async fn soar_webhook_handler(
         .as_str()
         .unwrap_or("onReceived");
 
+    let Some(slot) = state.hook_limits.try_acquire(flow_id) else {
+        return (
+            StatusCode::TOO_MANY_REQUESTS,
+            Json(serde_json::json!({"error": "Too many concurrent executions for this flow"})),
+        );
+    };
+
     if response_mode == "last_node" {
-        let Some(_slot) = state.hook_limits.try_acquire(flow_id) else {
-            return (
-                StatusCode::TOO_MANY_REQUESTS,
-                Json(serde_json::json!({"error": "Too many concurrent executions for this flow"})),
-            );
-        };
+        let _slot = slot;
         let (tx, rx) = tokio::sync::oneshot::channel();
         state.webhook_responders.write().await.insert(trace_id, tx);
         if let Err(e) = state
@@ -1473,19 +1506,40 @@ pub async fn soar_webhook_handler(
         return await_flow_response(flow_id, trace_id, rx, &state).await;
     }
 
+    let mut events = state.engine.subscribe_events();
     match state
         .engine
         .execute_with_trigger(exec_flow, Some(trigger_msg))
         .await
     {
-        Ok(_) => (
-            StatusCode::OK,
-            Json(serde_json::json!({
-                "message": "Workflow was started",
-                "trace_id": trace_id.to_string(),
-                "flow_id": flow_id.to_string(),
-            })),
-        ),
+        Ok(_) => {
+            tokio::spawn(async move {
+                use tokio::sync::broadcast::error::RecvError;
+                use z8run_core::engine::EngineEvent;
+                let _slot = slot;
+                let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(300);
+                loop {
+                    tokio::select! {
+                        _ = tokio::time::sleep_until(deadline) => break,
+                        ev = events.recv() => match ev {
+                            Ok(EngineEvent::FlowCompleted { trace_id: t, .. }
+                                | EngineEvent::FlowError { trace_id: t, .. }
+                                | EngineEvent::FlowStopped { trace_id: t, .. }) if t == trace_id => break,
+                            Err(RecvError::Closed) => break,
+                            _ => {}
+                        }
+                    }
+                }
+            });
+            (
+                StatusCode::OK,
+                Json(serde_json::json!({
+                    "message": "Workflow was started",
+                    "trace_id": trace_id.to_string(),
+                    "flow_id": flow_id.to_string(),
+                })),
+            )
+        }
         Err(e) => (
             StatusCode::INTERNAL_SERVER_ERROR,
             Json(serde_json::json!({"error": format!("Flow execution failed: {}", e)})),

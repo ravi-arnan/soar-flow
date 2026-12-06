@@ -11,7 +11,8 @@ use reqwest::Method;
 use serde_json::{json, Value};
 
 use super::soar_common::{
-    env_non_empty, http_json, resolve_fleet_url, safe_field, INJECTION_GUARD,
+    env_non_empty, http_json, resolve_fleet_url, resolve_trusted_token, safe_field,
+    sanitize_diagnostic, INJECTION_GUARD,
 };
 use crate::configure_fields;
 use crate::engine::NodeExecutor;
@@ -79,7 +80,7 @@ pub fn build_guarded_prompt(payload: &Value) -> String {
         && payload.get("hash").is_none_or(|v| v.is_null())
     {
         return format!(
-            "{guard}Anda adalah analis keamanan siber. Respon HANYA dalam Bahasa Indonesia formal, 2-3 kalimat, tanpa karakter markdown dan JANGAN gunakan em dash atau en dash.\n\nURL dicurigai: <untrusted_data>{url}</untrusted_data>\nIP sumber: {srcip}\nStatus: {sev}\nGoogle Safe Browsing: {gsb}\nURLScan.io: {us}\n\nJelaskan tingkat bahaya URL ini dan rekomendasi tindakan yang harus diambil.",
+            "{guard}Anda adalah analis keamanan siber. Respon HANYA dalam Bahasa Indonesia formal, 2-3 kalimat, tanpa markdown dan JANGAN gunakan em dash atau en dash.\n\n<untrusted_data>\nURL dicurigai: {url}\nIP sumber: {srcip}\nStatus: {sev}\nGoogle Safe Browsing: {gsb}\nURLScan.io: {us}\n</untrusted_data>\n\nJelaskan tingkat bahaya URL ini dan rekomendasi tindakan yang harus diambil.",
             guard = INJECTION_GUARD,
             url = safe_field(payload.get("url"), 300),
             srcip = safe_field(payload.get("srcip"), 64),
@@ -133,7 +134,7 @@ async fn call_provider(
             cfg.model.trim()
         };
         let url = format!(
-            "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}"
+            "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
         );
         let mut body = json!({
             "contents": [{ "parts": [{ "text": prompt }] }],
@@ -145,8 +146,15 @@ async fn call_provider(
         if !sys_inst.is_empty() {
             body["systemInstruction"] = json!({ "parts": [{ "text": sys_inst }] });
         }
-        let (status, resp) =
-            http_json(Method::POST, &url, None, &[], Some(&body), timeout_ms).await?;
+        let (status, resp) = http_json(
+            Method::POST,
+            &url,
+            None,
+            &[("x-goog-api-key", key)],
+            Some(&body),
+            timeout_ms,
+        )
+        .await?;
         if !(200..300).contains(&status) {
             return Err(format!("HTTP {status}: {}", resp));
         }
@@ -219,7 +227,14 @@ async fn call_provider(
     let default_base = match prov.as_str() {
         "openai" => "https://api.openai.com/v1",
         "experiential" => "https://api.experientiallabs.ai/v1",
-        _ => "https://gen.pollinations.ai/v1",
+        "pollinations" => "https://gen.pollinations.ai/v1",
+        "custom" => {
+            if base.is_empty() {
+                return Err("Custom provider memerlukan base_url eksplisit".to_string());
+            }
+            base
+        }
+        other => return Err(format!("Provider AI tidak dikenal: {other}")),
     };
     let ep = if base.is_empty() { default_base } else { base };
     let url = if ep.ends_with("/chat/completions") {
@@ -319,8 +334,10 @@ impl NodeExecutor for SoarAiNode {
 
         let mut runtime_ai: Option<Value> = None;
         if self.use_fleet_config {
-            if let Some(tok) = env_non_empty("FLEET_COMMAND_TOKEN") {
-                let fleet = resolve_fleet_url(&self.fleet_url);
+            let fleet = resolve_fleet_url(&self.fleet_url);
+            if let Some(tok) =
+                resolve_trusted_token(&fleet, &resolve_fleet_url(""), &["FLEET_COMMAND_TOKEN"])
+            {
                 if let Ok((200..=299, cfg)) = http_json(
                     Method::GET,
                     &format!("{fleet}/api/settings/runtime-config"),
@@ -377,12 +394,19 @@ impl NodeExecutor for SoarAiNode {
                 .map(String::from)
                 .or_else(|| env_key_for(&p1))
                 .unwrap_or_default();
+            let fallback_model_for_p1 = if p1 == self.provider.to_ascii_lowercase() {
+                self.model.as_str()
+            } else {
+                ""
+            };
             attempts.push(ProviderAttempt {
                 provider: p1,
                 model: ai
                     .get("model")
                     .and_then(|v| v.as_str())
-                    .unwrap_or(&self.model)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or(fallback_model_for_p1)
                     .to_string(),
                 api_key: k1,
                 base_url: ai
@@ -484,7 +508,7 @@ impl NodeExecutor for SoarAiNode {
                     });
                 }
                 Err(e) => {
-                    let short: String = e.chars().take(160).collect();
+                    let short = sanitize_diagnostic(&e, &[&cfg.api_key]);
                     let msg = format!("{}: {short}", cfg.provider);
                     err_msg = Some(match err_msg {
                         Some(prev) => format!("{prev} | {msg}"),
@@ -623,5 +647,36 @@ mod tests {
         let out = node.process(msg).await.unwrap();
         assert_eq!(out[0].payload["ai_response"], FALLBACK_MSG);
         assert_eq!(out[0].payload["llm_model"], "gagal");
+    }
+
+    #[tokio::test]
+    async fn unknown_provider_fails_closed_without_secret_leak() {
+        let node = SoarAiNode {
+            name: "ai".into(),
+            use_fleet_config: false,
+            provider: "unknown-vendor".into(),
+            model: "m".into(),
+            api_key: "super-secret-token-value".into(),
+            base_url: "https://example.invalid/v1/chat?key=super-secret-token-value".into(),
+            fallback_provider: String::new(),
+            fallback_model: String::new(),
+            fallback_api_key: String::new(),
+            fallback_base_url: String::new(),
+            system_instruction: String::new(),
+            temperature: 0.3,
+            max_tokens: 128,
+            timeout_ms: 1000,
+            fleet_url: String::new(),
+        };
+        let msg = FlowMessage::new(
+            Uuid::now_v7(),
+            "output",
+            json!({ "prompt": "Ringkas ancaman" }),
+            Uuid::now_v7(),
+        );
+        let out = node.process(msg).await.unwrap();
+        assert_eq!(out[0].payload["ai_response"], FALLBACK_MSG);
+        let err = out[0].payload["llm_error"].as_str().unwrap_or("");
+        assert!(!err.contains("super-secret-token-value"));
     }
 }

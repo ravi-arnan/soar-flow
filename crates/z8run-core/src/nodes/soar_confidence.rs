@@ -10,7 +10,9 @@ use regex::Regex;
 use reqwest::Method;
 use serde_json::{json, Value};
 
-use super::soar_common::{env_non_empty, http_json, resolve_fleet_url};
+use super::soar_common::{
+    http_json, normalize_url_key, resolve_fleet_url, resolve_trusted_token,
+};
 use crate::configure_fields;
 use crate::engine::NodeExecutor;
 use crate::error::Z8Result;
@@ -419,10 +421,10 @@ pub fn evaluate_malware(input: &Value, th: &TiThresholds) -> Value {
     let unknown_exec_review =
         !is_system_file && !has_indicator && !vt_known && !vt_unverified && (is_risky_ext || is_exec);
 
-    let (severity, severity_icon, severity_label, silent, decision) = if is_canary_tampered {
-        ("CRITICAL", "ALERT", "KRITIS", false, "ransomware-canary")
-    } else if is_system_file {
+    let (severity, severity_icon, severity_label, silent, decision) = if is_system_file {
         ("MEDIUM", "WARN", "SEDANG", false, "system-file")
+    } else if is_canary_tampered {
+        ("CRITICAL", "ALERT", "KRITIS", false, "ransomware-canary")
     } else if malicious >= th.vt_critical
         || (mb_threat && malicious >= 2)
         || (vt_confirmed_malware && malicious >= 5)
@@ -461,17 +463,7 @@ pub fn evaluate_malware(input: &Value, th: &TiThresholds) -> Value {
     };
 
     let (tier, confidence, autonomy, needs_decision, action_kind, deadline_secs, reason) =
-        if is_canary_tampered {
-            (
-                "auto-canary-critical",
-                "high",
-                "auto",
-                false,
-                "fp_only",
-                0u64,
-                "file umpan canary ransomware dimodifikasi (T1486) -> isolasi otomatis segera",
-            )
-        } else if is_system_file {
+        if is_system_file {
             (
                 "manual-config",
                 "none",
@@ -480,6 +472,16 @@ pub fn evaluate_malware(input: &Value, th: &TiThresholds) -> Value {
                 "fp_only",
                 0u64,
                 "perubahan file konfigurasi sistem: bukan vonis malware, AR dimatikan",
+            )
+        } else if is_canary_tampered {
+            (
+                "auto-canary-critical",
+                "high",
+                "auto",
+                false,
+                "fp_only",
+                0u64,
+                "file umpan canary ransomware dimodifikasi (T1486) -> isolasi otomatis segera",
             )
         } else if severity == "CRITICAL" || severity == "HIGH" {
             let tier = if severity == "CRITICAL" {
@@ -626,8 +628,8 @@ pub fn evaluate_phishing(input: &Value) -> Value {
             let g = input.get("gsb").unwrap_or(&Value::Null);
             let gcode = g.get("statusCode").and_then(|v| v.as_u64());
             let gbody = g.get("body").unwrap_or(g);
-            let (gs, gt, gtp) = if gcode == Some(200)
-                || (gcode.is_none() && gbody.get("matches").is_some())
+            let (gs, gt, gtp) = if gbody.is_object()
+                && (gcode == Some(200) || (gcode.is_none() && gbody.get("matches").is_some()))
             {
                 if let Some(m) = gbody
                     .get("matches")
@@ -652,7 +654,7 @@ pub fn evaluate_phishing(input: &Value) -> Value {
             let u = input.get("urlscan").unwrap_or(&Value::Null);
             let ucode = u.get("statusCode").and_then(|v| v.as_u64());
             let ubody = u.get("body").unwrap_or(u);
-            let ov = ubody.pointer("/verdicts/overall");
+            let ov = ubody.pointer("/verdicts/overall").filter(|v| v.is_object());
             let (ur, um, us) = if (ucode == Some(200) || ucode.is_none()) && ov.is_some() {
                 let ov = ov.unwrap();
                 (
@@ -692,16 +694,15 @@ pub fn evaluate_phishing(input: &Value) -> Value {
         .and_then(|v| v.as_str())
         .unwrap_or("000");
     let (domain, is_ip_literal) = extract_domain_and_ip_flag(raw_url);
-    let decision_key = format!(
-        "phish:{}",
-        phish_hash_hex(&format!("{agent_id}|{}", raw_url.to_lowercase()))
-    );
+    let norm_url = normalize_url_key(raw_url);
+    let decision_key = format!("phish:{}", phish_hash_hex(&format!("{agent_id}|{norm_url}")));
 
     let is_threat = verdict != "aman";
-    let auto_block = verdict == "malicious";
-    let need_confirm = verdict == "suspicious" || verdict == "unverified";
+    let auto_block = verdict == "malicious" && !is_ip_literal;
+    let need_confirm =
+        verdict == "suspicious" || verdict == "unverified" || (verdict == "malicious" && is_ip_literal);
     let needs_decision = need_confirm;
-    let status_fleet = if auto_block && !is_ip_literal {
+    let status_fleet = if auto_block {
         "blocked"
     } else {
         "detected"
@@ -736,7 +737,9 @@ pub fn evaluate_phishing(input: &Value) -> Value {
         "belum siap".to_string()
     };
 
-    let decision_reason = if gsb_threat {
+    let decision_reason = if verdict == "malicious" && is_ip_literal {
+        "Indikator berbahaya menggunakan IP literal (tidak dapat di-sinkhole) -> keputusan analis".to_string()
+    } else if gsb_threat {
         "Google Safe Browsing menandai URL sebagai ancaman -> auto-block (sinkhole domain)"
             .to_string()
     } else if us_malicious {
@@ -821,8 +824,12 @@ impl NodeExecutor for SoarConfidenceNode {
         };
 
         if eff_mode == "malware" && self.use_fleet_config {
-            if let Some(tok) = env_non_empty("FLEET_COMMAND_TOKEN") {
-                let fleet = resolve_fleet_url(&self.fleet_url);
+            let fleet = resolve_fleet_url(&self.fleet_url);
+            if let Some(tok) = resolve_trusted_token(
+                &fleet,
+                &resolve_fleet_url(""),
+                &["FLEET_COMMAND_TOKEN"],
+            ) {
                 if let Ok((200..=299, cfg)) = http_json(
                     Method::GET,
                     &format!("{fleet}/api/settings/runtime-config"),
@@ -838,7 +845,7 @@ impl NodeExecutor for SoarConfidenceNode {
                             th.vt_high = h.max(1);
                         }
                         if let Some(c) = ti.pointer("/sources/virustotal/min_engines_critical").and_then(|v| v.as_u64()) {
-                            th.vt_critical = c.max(th.vt_high);
+                            th.vt_critical = c;
                         }
                         if let Some(mb) = ti.pointer("/sources/malwarebazaar/auto_escalate").and_then(|v| v.as_bool()) {
                             th.mb_auto_escalate = mb;
@@ -846,6 +853,7 @@ impl NodeExecutor for SoarConfidenceNode {
                         if let Some(otx) = ti.pointer("/sources/alienvault_otx/min_pulses").and_then(|v| v.as_u64()) {
                             th.otx_min_pulses = otx.max(1);
                         }
+                        th.vt_critical = th.vt_critical.max(th.vt_high);
                     }
                 }
             }
@@ -968,6 +976,19 @@ mod tests {
         assert_eq!(hosts["policy_tier"], "manual-config");
         assert_eq!(hosts["autonomy"], "notify-hold");
         assert_eq!(hosts["should_active_response"], false);
+
+        let combined = evaluate_malware(
+            &json!({
+                "filename": "hosts",
+                "filepath": "/etc/hosts",
+                "is_system_file": true,
+                "is_canary_tampered": true,
+            }),
+            &default_th(),
+        );
+        assert_eq!(combined["policy_tier"], "manual-config");
+        assert_eq!(combined["autonomy"], "notify-hold");
+        assert_eq!(combined["should_active_response"], false);
     }
 
     #[test]
@@ -1085,5 +1106,23 @@ mod tests {
         assert_eq!(unverified["degraded"], true);
         assert_eq!(unverified["needs_decision"], true);
         assert_eq!(unverified["severity"], "UNVERIFIED");
+
+        let ip_phish = evaluate_phishing(&json!({
+            "url": "http://198.51.100.25/login",
+            "agent_id": "010",
+            "gsb": { "statusCode": 200, "body": { "matches": [{ "threatType": "SOCIAL_ENGINEERING" }] } }
+        }));
+        assert_eq!(ip_phish["verdict"], "malicious");
+        assert_eq!(ip_phish["auto_block"], false);
+        assert_eq!(ip_phish["needs_decision"], true);
+
+        let malformed_200 = evaluate_phishing(&json!({
+            "url": "https://weird.invalid/x",
+            "agent_id": "010",
+            "gsb": { "statusCode": 200, "body": "not-json" },
+            "urlscan": { "statusCode": 200, "body": { "verdicts": { "overall": null } } }
+        }));
+        assert_eq!(malformed_200["verdict"], "unverified");
+        assert_eq!(malformed_200["degraded"], true);
     }
 }

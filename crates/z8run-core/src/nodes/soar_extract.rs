@@ -11,17 +11,16 @@ use reqwest::Method;
 use serde_json::{json, Value};
 use tracing::debug;
 
-use super::soar_common::{env_non_empty, http_json, resolve_fleet_url, unwrap_trigger_body};
+use super::soar_common::{
+    http_json, is_system_file_path, normalize_url_key, resolve_fleet_url, resolve_trusted_token,
+    unwrap_trigger_body,
+};
 use crate::configure_fields;
 use crate::engine::NodeExecutor;
 use crate::error::Z8Result;
 use crate::message::FlowMessage;
 use crate::node_factory;
 use crate::utils::node_helpers::require_one_of;
-
-static SYS_FILE_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)([\\/]etc[\\/]hosts$|[\\/]system32[\\/]drivers[\\/]etc[\\/]|[\\/]etc[\\/]resolv\.conf$)").unwrap()
-});
 
 static CSV_QUOTED_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#""((?:[^"\\]|\\.)*)""#).unwrap());
@@ -178,7 +177,7 @@ fn extract_malware(body: &Value) -> Value {
         }
     };
 
-    let is_system_file = SYS_FILE_RE.is_match(&filepath);
+    let is_system_file = is_system_file_path(&filepath);
     let perm_val = body
         .pointer("/syscheck/perm_after")
         .or_else(|| body.pointer("/syscheck/perm_before"))
@@ -447,9 +446,9 @@ impl NodeExecutor for SoarExtractNode {
                     extracted["chain"]["commandLine"].as_str().unwrap_or(""),
                 ),
                 "phishing" => format!(
-                    "phish|{}|{}",
+                    "phish-extract|{}|{}",
                     extracted["agent_id"].as_str().unwrap_or("000"),
-                    extracted["url"].as_str().unwrap_or("").to_lowercase(),
+                    normalize_url_key(extracted["url"].as_str().unwrap_or("")),
                 ),
                 _ => format!(
                     "{}|{}|{}|{}",
@@ -460,7 +459,11 @@ impl NodeExecutor for SoarExtractNode {
                 ),
             };
             let fleet = resolve_fleet_url(&self.fleet_url);
-            let token = env_non_empty("FLEET_COMMAND_TOKEN");
+            let token = resolve_trusted_token(
+                &fleet,
+                &resolve_fleet_url(""),
+                &["FLEET_COMMAND_TOKEN"],
+            );
             let req_body = json!({
                 "key": dedup_key,
                 "window_secs": self.dedup_window_secs,
