@@ -783,6 +783,138 @@ export const NODE_DEFINITIONS: NodeDefinition[] = [
       timeout: 10000,
     },
   },
+
+  // SOAR Security nodes
+  {
+    type: "soar-alert-extract",
+    label: "SOAR Alert Extract",
+    category: "security",
+    icon: "Filter",
+    description:
+      "Extract & deduplicate FIM, process-chain, phishing, and URLhaus feeds",
+    inputs: [{ id: "input", name: "Input", type: "any" }],
+    outputs: [
+      { id: "malware", name: "Malware", type: "object" },
+      { id: "chain", name: "Chain", type: "object" },
+      { id: "phishing", name: "Phishing", type: "object" },
+      { id: "duplicate", name: "Duplicate", type: "object" },
+      { id: "output", name: "Output", type: "object" },
+    ],
+    defaultConfig: {
+      mode: "auto",
+      enableDedup: true,
+      dedupWindowSecs: 300,
+      dropDuplicate: false,
+      maxItems: 15,
+      fleetUrl: "",
+    },
+  },
+  {
+    type: "soar-intel-cache",
+    label: "SOAR Intel Cache",
+    category: "security",
+    icon: "Database",
+    description: "Lookup or store VT hash cache and phishing URL deduplication",
+    inputs: [{ id: "input", name: "Input", type: "any" }],
+    outputs: [
+      { id: "hit", name: "Cache Hit", type: "object" },
+      { id: "miss", name: "Cache Miss", type: "object" },
+      { id: "output", name: "Output", type: "object" },
+    ],
+    defaultConfig: {
+      operation: "vt_lookup",
+      windowSecs: 600,
+      fleetUrl: "",
+    },
+  },
+  {
+    type: "soar-confidence-matrix",
+    label: "SOAR Confidence Matrix",
+    category: "security",
+    icon: "ShieldCheck",
+    description:
+      "Evaluate threat intel, confidence score, and HITL/auto autonomy",
+    inputs: [{ id: "input", name: "Input", type: "any" }],
+    outputs: [
+      { id: "auto", name: "Auto AR", type: "object" },
+      { id: "hitl", name: "HITL Review", type: "object" },
+      { id: "observe", name: "Observe", type: "object" },
+    ],
+    defaultConfig: {
+      mode: "auto",
+      vtHighThreshold: 2,
+      vtCriticalThreshold: 10,
+      mbAutoEscalate: true,
+      otxMinPulses: 1,
+      useFleetConfig: true,
+      fleetUrl: "",
+    },
+  },
+  {
+    type: "soar-ai-triage",
+    label: "SOAR AI Triage",
+    category: "security",
+    icon: "Brain",
+    description:
+      "Summarize threats safely in Bahasa Indonesia with provider failover",
+    inputs: [{ id: "input", name: "Input", type: "any" }],
+    outputs: [{ id: "output", name: "Output", type: "object" }],
+    defaultConfig: {
+      useFleetConfig: true,
+      provider: "google",
+      model: "gemini-2.5-flash",
+      apiKey: "",
+      baseUrl: "",
+      fallbackProvider: "",
+      fallbackModel: "",
+      fallbackApiKey: "",
+      fallbackBaseUrl: "",
+      temperature: 0.3,
+      maxTokens: 1500,
+      timeout: 30000,
+      fleetUrl: "",
+    },
+  },
+  {
+    type: "soar-telegram-hitl",
+    label: "SOAR Telegram HITL",
+    category: "security",
+    icon: "Send",
+    description:
+      "Send Telegram HITL inline buttons, parse callbacks, and edit results",
+    inputs: [{ id: "input", name: "Input", type: "any" }],
+    outputs: [
+      { id: "output", name: "Output", type: "object" },
+      { id: "error", name: "Error", type: "any" },
+    ],
+    defaultConfig: {
+      operation: "send_alert",
+      botToken: "",
+      chatId: "",
+      alertLogUrl: "",
+      dryRun: false,
+    },
+  },
+  {
+    type: "soar-fleet-action",
+    label: "SOAR Fleet Action",
+    category: "security",
+    icon: "Zap",
+    description:
+      "Dispatch quarantine/sinkhole commands and sync alert-log HITL registry",
+    inputs: [{ id: "input", name: "Input", type: "any" }],
+    outputs: [
+      { id: "output", name: "Output", type: "object" },
+      { id: "empty", name: "Empty", type: "object" },
+      { id: "error", name: "Error", type: "any" },
+    ],
+    defaultConfig: {
+      operation: "log_event",
+      fleetUrl: "",
+      alertLogUrl: "",
+      dryRun: false,
+    },
+  },
 ];
 
 export const NODE_CATEGORIES: { id: NodeCategory; label: string }[] = [

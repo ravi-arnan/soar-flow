@@ -66,8 +66,8 @@ pub fn hook_routes() -> Router<Arc<AppState>> {
         .route("/{flow_id}/{*path}", axum::routing::any(hook_handler))
 }
 
-/// GET /api/v1/health
-async fn health_check() -> Json<serde_json::Value> {
+/// GET /api/v1/health and /healthz
+pub async fn health_check() -> Json<serde_json::Value> {
     Json(serde_json::json!({
         "status": "ok",
         "service": "z8run",
@@ -457,9 +457,10 @@ async fn start_flow(
         "Starting flow execution"
     );
 
-    // Determine the HTTP entry points this flow exposes.
+    // Determine the HTTP entry points and scheduled triggers this flow exposes.
     let hook_routes = collect_hook_routes(&stored_flow)?;
-    let has_input_nodes = !hook_routes.is_empty();
+    let has_schedule_nodes = has_schedule_triggers(&stored_flow);
+    let has_input_nodes = !hook_routes.is_empty() || has_schedule_nodes;
 
     // Return canvas_id → core UUID mapping so the frontend can
     // correlate engine events back to canvas nodes for visual feedback.
@@ -469,10 +470,10 @@ async fn start_flow(
         .collect();
 
     if has_input_nodes {
-        // Flow has input nodes (http-in, webhook, etc.) - don't execute now.
+        // Flow has input/schedule nodes (http-in, webhook, cron-trigger, timer).
         // Persist an immutable snapshot plus the exact routes bound to their
-        // trigger nodes. Hooks run this snapshot, so later canvas edits don't
-        // change what a published URL executes until the next deploy (A-05).
+        // trigger nodes. Hooks and scheduler run this snapshot, so later canvas
+        // edits don't change what runs until the next deploy (A-05).
         state
             .storage
             .deploy_flow(id, claims.sub, &stored_flow, &hook_routes)
@@ -480,12 +481,18 @@ async fn start_flow(
             .map_err(ApiError::from)?;
 
         let registered_routes = hook_route_urls(&hook_routes, id);
-        info!(flow_id = %id, routes = hook_routes.len(), "Flow deployed - waiting for hook triggers");
+        info!(
+            flow_id = %id,
+            routes = hook_routes.len(),
+            scheduled = has_schedule_nodes,
+            "Flow deployed"
+        );
         Ok(Json(serde_json::json!({
             "flow_id": id.to_string(),
             "status": "deployed",
             "node_map": node_map,
             "routes": registered_routes,
+            "scheduled": has_schedule_nodes,
         })))
     } else {
         // No input nodes - execute immediately (manual/cron flow). If an
@@ -515,11 +522,32 @@ async fn start_flow(
 /// Canvas node types that expose an HTTP hook entry point.
 const HOOK_NODE_TYPES: [&str; 3] = ["http-in", "webhook", "webhook-trigger"];
 
+/// Canvas node types that run on a background schedule/interval.
+const SCHEDULE_NODE_TYPES: [&str; 2] = ["cron-trigger", "timer"];
+
+fn has_schedule_triggers(stored: &Flow) -> bool {
+    stored
+        .metadata
+        .positions
+        .get("canvas_nodes")
+        .and_then(|v| v.as_array())
+        .is_some_and(|nodes| {
+            nodes.iter().any(|n| {
+                let enabled = n["data"]["enabled"].as_bool().unwrap_or(true);
+                let node_type = n["data"]["type"]
+                    .as_str()
+                    .or_else(|| n["data"]["nodeType"].as_str())
+                    .unwrap_or("");
+                enabled && SCHEDULE_NODE_TYPES.contains(&node_type)
+            })
+        })
+}
+
 /// Normalizes a configured hook path to the sub-path form used for matching:
 /// empty or `"/"` becomes `"/"`, otherwise a single leading slash is ensured
 /// (e.g. `"branch"` → `"/branch"`). This must mirror how `hook_handler`
 /// derives the incoming sub-path so persisted routes and requests compare equal.
-fn normalize_hook_path(path: &str) -> String {
+pub(crate) fn normalize_hook_path(path: &str) -> String {
     let trimmed = path.trim();
     if trimmed.is_empty() || trimmed == "/" {
         "/".to_string()
@@ -640,7 +668,7 @@ async fn resolve_vault_refs(
 
 /// Converts the frontend canvas state (stored in metadata) into
 /// an executable core Flow with proper Nodes and Edges.
-async fn canvas_to_flow(
+pub(crate) async fn canvas_to_flow(
     stored: &Flow,
     user_id: Uuid,
     vault: &dyn CredentialVault,
@@ -882,7 +910,7 @@ async fn stop_flow(
 }
 
 /// Returns the `data.config` of canvas node `node_id` in `flow`, if present.
-fn trigger_node_config(flow: &Flow, node_id: &str) -> Option<serde_json::Value> {
+pub(crate) fn trigger_node_config(flow: &Flow, node_id: &str) -> Option<serde_json::Value> {
     flow.metadata
         .positions
         .get("canvas_nodes")?
@@ -1030,7 +1058,7 @@ async fn authorize_trigger(
 /// a request to one trigger would also fire every other trigger's branch.
 /// Edges coming from pruned nodes are dropped too, so a shared downstream node
 /// only receives this branch's messages.
-fn restrict_to_trigger(flow: &mut Flow, trigger: Uuid) {
+pub(crate) fn restrict_to_trigger(flow: &mut Flow, trigger: Uuid) {
     let mut keep = std::collections::HashSet::from([trigger]);
     let mut queue = std::collections::VecDeque::from([trigger]);
     while let Some(node) = queue.pop_front() {
@@ -1268,6 +1296,203 @@ async fn hook_handler(
     await_flow_response(flow_id, trace_id, rx, &state).await
 }
 
+/// POST /webhook/{slug}
+///
+/// n8n-compatible webhook entrypoint for SOAR callers (`soar-agent`,
+/// `fleet-monitor`, `tg-callback-poller`, `benchmark-soar.py`).
+/// Validates optional `X-SOAR-Webhook-Secret` against `SOAR_WEBHOOK_SECRET`
+/// (fallback `N8N_WEBHOOK_SECRET`), resolves the deployed flow by slug path,
+/// and runs async by default (`responseMode: "onReceived"`).
+pub async fn soar_webhook_handler(
+    State(state): State<Arc<AppState>>,
+    Path(slug): Path<String>,
+    Query(query_params): Query<HashMap<String, String>>,
+    headers: HeaderMap,
+    body: String,
+) -> impl IntoResponse {
+    let expected_secret = std::env::var("SOAR_WEBHOOK_SECRET")
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+        .or_else(|| {
+            std::env::var("N8N_WEBHOOK_SECRET")
+                .ok()
+                .filter(|s| !s.trim().is_empty())
+        });
+
+    if let Some(expected) = expected_secret {
+        let provided = headers
+            .get("x-soar-webhook-secret")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("");
+        if !ct_eq(provided.as_bytes(), expected.trim().as_bytes()) {
+            warn!(slug = %slug, "SOAR webhook rejected: invalid X-SOAR-Webhook-Secret");
+            return (
+                StatusCode::UNAUTHORIZED,
+                Json(serde_json::json!({"error": "Unauthorized: invalid or missing X-SOAR-Webhook-Secret"})),
+            );
+        }
+    }
+
+    let sub_path = normalize_hook_path(&slug);
+    let hook = match state
+        .storage
+        .find_hook_route_by_slug("POST", &sub_path)
+        .await
+    {
+        Ok(Some(hook)) => hook,
+        Ok(None) => {
+            warn!(path = %sub_path, "SOAR webhook rejected: no matching deployed slug route");
+            return (
+                StatusCode::NOT_FOUND,
+                Json(serde_json::json!({"error": "No matching deployed webhook for this slug"})),
+            );
+        }
+        Err(e) => {
+            error!(error = %e, "Failed to look up slug hook route");
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(serde_json::json!({"error": "Internal error"})),
+            );
+        }
+    };
+
+    let flow_id = hook.flow_id;
+    let owner_id = hook.user_id;
+
+    let snapshot = match state.storage.get_deployment(flow_id).await {
+        Ok(Some(flow)) => flow,
+        Ok(None) => {
+            return (
+                StatusCode::NOT_FOUND,
+                Json(serde_json::json!({"error": "Flow is not deployed"})),
+            );
+        }
+        Err(e) => {
+            error!(error = %e, "Failed to load deployment snapshot");
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(serde_json::json!({"error": "Internal error"})),
+            );
+        }
+    };
+
+    let Some(trigger_config) = trigger_node_config(&snapshot, &hook.node_id) else {
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(serde_json::json!({"error": "Deployed trigger not found"})),
+        );
+    };
+
+    if let Err(rejection) = authorize_trigger(
+        &trigger_config,
+        &headers,
+        &body,
+        owner_id,
+        state.vault.as_ref(),
+    )
+    .await
+    {
+        return rejection;
+    }
+
+    let (mut exec_flow, id_map) = match canvas_to_flow(&snapshot, owner_id, state.vault.as_ref())
+        .await
+    {
+        Ok(result) => result,
+        Err(e) => {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(serde_json::json!({"error": format!("Failed to compile flow: {}", e.message)})),
+            );
+        }
+    };
+
+    let Some(&trigger_id) = id_map.get(&hook.node_id) else {
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(serde_json::json!({"error": "Deployed trigger not found"})),
+        );
+    };
+    restrict_to_trigger(&mut exec_flow, trigger_id);
+
+    let body_json: serde_json::Value = serde_json::from_str(&body).unwrap_or_else(|_| {
+        if body.is_empty() {
+            serde_json::json!(null)
+        } else {
+            serde_json::json!(body)
+        }
+    });
+
+    let headers_json: serde_json::Map<String, serde_json::Value> = headers
+        .iter()
+        .filter_map(|(name, value)| {
+            value
+                .to_str()
+                .ok()
+                .map(|v| (name.to_string(), serde_json::Value::String(v.to_string())))
+        })
+        .collect();
+
+    let query_json: serde_json::Value =
+        serde_json::to_value(&query_params).unwrap_or(serde_json::json!({}));
+
+    let trace_id = Uuid::now_v7();
+    let trigger_payload = serde_json::json!({
+        "method": "POST",
+        "path": sub_path,
+        "headers": headers_json,
+        "query": query_json,
+        "body": body_json,
+    });
+    let trigger_msg = FlowMessage::new(Uuid::nil(), "hook", trigger_payload, trace_id);
+
+    let response_mode = trigger_config["responseMode"]
+        .as_str()
+        .unwrap_or("onReceived");
+
+    if response_mode == "last_node" {
+        let Some(_slot) = state.hook_limits.try_acquire(flow_id) else {
+            return (
+                StatusCode::TOO_MANY_REQUESTS,
+                Json(serde_json::json!({"error": "Too many concurrent executions for this flow"})),
+            );
+        };
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        state.webhook_responders.write().await.insert(trace_id, tx);
+        if let Err(e) = state
+            .engine
+            .execute_with_trigger(exec_flow, Some(trigger_msg))
+            .await
+        {
+            state.webhook_responders.write().await.remove(&trace_id);
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(serde_json::json!({"error": format!("Flow execution failed: {}", e)})),
+            );
+        }
+        return await_flow_response(flow_id, trace_id, rx, &state).await;
+    }
+
+    match state
+        .engine
+        .execute_with_trigger(exec_flow, Some(trigger_msg))
+        .await
+    {
+        Ok(_) => (
+            StatusCode::OK,
+            Json(serde_json::json!({
+                "message": "Workflow was started",
+                "trace_id": trace_id.to_string(),
+                "flow_id": flow_id.to_string(),
+            })),
+        ),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(serde_json::json!({"error": format!("Flow execution failed: {}", e)})),
+        ),
+    }
+}
+
 /// Shared logic: waits for the oneshot response from http-out node.
 ///
 /// `trace_id` is the key under which the responder was registered in
@@ -1424,6 +1649,12 @@ async fn import_flow(
         "mqtt",
         "prompt-template",
         "sanitize",
+        "soar-ai-triage",
+        "soar-alert-extract",
+        "soar-confidence-matrix",
+        "soar-fleet-action",
+        "soar-intel-cache",
+        "soar-telegram-hitl",
         "structured-output",
         "stt",
         "summarizer",

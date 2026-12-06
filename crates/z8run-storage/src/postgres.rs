@@ -6,8 +6,8 @@ use uuid::Uuid;
 use z8run_core::flow::Flow;
 
 use crate::repository::{
-    ExecutionRecord, ExecutionRepository, FlowRepository, HookMatch, HookRoute, UserRecord,
-    UserRepository,
+    ExecutionRecord, ExecutionRepository, FlowRepository, HookMatch, HookRoute, SlugHookMatch,
+    UserRecord, UserRepository,
 };
 use crate::StorageError;
 
@@ -333,6 +333,31 @@ impl FlowRepository for PgStorage {
         }
     }
 
+    async fn find_hook_route_by_slug(
+        &self,
+        method: &str,
+        path: &str,
+    ) -> Result<Option<SlugHookMatch>, StorageError> {
+        let row: Option<(String, String, String)> = sqlx::query_as(
+            "SELECT flow_id, user_id, node_id FROM hook_routes WHERE (method = $1 OR method = 'ANY') AND path = $2 ORDER BY created_at DESC LIMIT 1",
+        )
+        .bind(method)
+        .bind(path)
+        .fetch_optional(&self.pool)
+        .await?;
+
+        match row {
+            Some((fid, uid, node_id)) => Ok(Some(SlugHookMatch {
+                flow_id: Uuid::parse_str(&fid)
+                    .map_err(|e| StorageError::Serialization(e.to_string()))?,
+                user_id: Uuid::parse_str(&uid)
+                    .map_err(|e| StorageError::Serialization(e.to_string()))?,
+                node_id,
+            })),
+            None => Ok(None),
+        }
+    }
+
     async fn get_deployment(&self, flow_id: Uuid) -> Result<Option<Flow>, StorageError> {
         let row: Option<(serde_json::Value,)> =
             sqlx::query_as("SELECT snapshot FROM flow_deployments WHERE flow_id = $1")
@@ -344,6 +369,26 @@ impl FlowRepository for PgStorage {
             serde_json::from_value(json).map_err(|e| StorageError::Serialization(e.to_string()))
         })
         .transpose()
+    }
+
+    async fn list_deployments(&self) -> Result<Vec<(Uuid, Uuid, Flow)>, StorageError> {
+        let rows: Vec<(String, String, serde_json::Value)> = sqlx::query_as(
+            "SELECT flow_id, user_id, snapshot FROM flow_deployments ORDER BY deployed_at DESC",
+        )
+        .fetch_all(&self.pool)
+        .await?;
+
+        let mut out = Vec::with_capacity(rows.len());
+        for (fid, uid, json) in rows {
+            let flow_id =
+                Uuid::parse_str(&fid).map_err(|e| StorageError::Serialization(e.to_string()))?;
+            let user_id =
+                Uuid::parse_str(&uid).map_err(|e| StorageError::Serialization(e.to_string()))?;
+            let flow: Flow = serde_json::from_value(json)
+                .map_err(|e| StorageError::Serialization(e.to_string()))?;
+            out.push((flow_id, user_id, flow));
+        }
+        Ok(out)
     }
 
     async fn undeploy_flow(&self, flow_id: Uuid) -> Result<(), StorageError> {
@@ -392,19 +437,36 @@ impl ExecutionRepository for PgStorage {
         duration_ms: u64,
         error: Option<&str>,
     ) -> Result<(), StorageError> {
+        self.record_completion_with_logs(execution_id, status, duration_ms, error, None)
+            .await
+    }
+
+    async fn record_completion_with_logs(
+        &self,
+        execution_id: Uuid,
+        status: &str,
+        duration_ms: u64,
+        error: Option<&str>,
+        node_logs: Option<&serde_json::Value>,
+    ) -> Result<(), StorageError> {
         let id_str = execution_id.to_string();
         let dur = duration_ms as i64;
 
         sqlx::query(
             r#"
             UPDATE executions
-            SET status = $1, completed_at = NOW(), duration_ms = $2, error = $3
-            WHERE id = $4 AND status = 'running'
+            SET status = $1,
+                completed_at = NOW(),
+                duration_ms = $2,
+                error = $3,
+                node_logs = COALESCE($4, node_logs)
+            WHERE id = $5 AND status = 'running'
             "#,
         )
         .bind(status)
         .bind(dur)
         .bind(error)
+        .bind(node_logs)
         .bind(&id_str)
         .execute(&self.pool)
         .await?;

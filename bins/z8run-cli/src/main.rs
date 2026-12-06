@@ -452,6 +452,9 @@ async fn cmd_serve(
         Err(e) => tracing::warn!(error = %e, "Plugin registration with engine failed"),
     }
 
+    // Start background cron/timer scheduler for deployed scheduled flows
+    z8run_api::cron_scheduler::spawn(Arc::clone(&state));
+
     // Build router
     let app = z8run_api::build_router(state);
 

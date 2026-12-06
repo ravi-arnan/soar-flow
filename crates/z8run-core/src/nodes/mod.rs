@@ -29,7 +29,15 @@ pub mod loop_node;
 pub mod mapper;
 pub mod mqtt;
 pub mod prompt_template;
+// Security nodes
 pub mod sanitize;
+pub mod soar_ai;
+pub mod soar_cache;
+pub mod soar_common;
+pub mod soar_confidence;
+pub mod soar_extract;
+pub mod soar_fleet;
+pub mod soar_telegram;
 pub mod structured_output;
 pub mod stt;
 pub mod summarizer;
@@ -197,6 +205,34 @@ pub async fn register_builtin_nodes(engine: &FlowEngine) {
     // Security nodes
     engine
         .register_node_type(Arc::new(sanitize::SanitizeNodeFactory) as Arc<dyn NodeExecutorFactory>)
+        .await;
+    engine
+        .register_node_type(
+            Arc::new(soar_extract::SoarExtractNodeFactory) as Arc<dyn NodeExecutorFactory>
+        )
+        .await;
+    engine
+        .register_node_type(
+            Arc::new(soar_cache::SoarCacheNodeFactory) as Arc<dyn NodeExecutorFactory>
+        )
+        .await;
+    engine
+        .register_node_type(
+            Arc::new(soar_confidence::SoarConfidenceNodeFactory) as Arc<dyn NodeExecutorFactory>
+        )
+        .await;
+    engine
+        .register_node_type(Arc::new(soar_ai::SoarAiNodeFactory) as Arc<dyn NodeExecutorFactory>)
+        .await;
+    engine
+        .register_node_type(
+            Arc::new(soar_telegram::SoarTelegramNodeFactory) as Arc<dyn NodeExecutorFactory>
+        )
+        .await;
+    engine
+        .register_node_type(
+            Arc::new(soar_fleet::SoarFleetNodeFactory) as Arc<dyn NodeExecutorFactory>
+        )
         .await;
 
     // Data shaping nodes

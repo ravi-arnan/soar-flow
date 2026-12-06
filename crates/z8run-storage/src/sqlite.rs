@@ -1,13 +1,18 @@
 //! SQLite implementation of the storage repositories.
 
-use sqlx::sqlite::{SqlitePool, SqlitePoolOptions};
+use std::str::FromStr;
+use std::time::Duration;
+
+use sqlx::sqlite::{
+    SqliteConnectOptions, SqliteJournalMode, SqlitePool, SqlitePoolOptions, SqliteSynchronous,
+};
 use uuid::Uuid;
 
 use z8run_core::flow::Flow;
 
 use crate::repository::{
-    ExecutionRecord, ExecutionRepository, FlowRepository, HookMatch, HookRoute, UserRecord,
-    UserRepository,
+    ExecutionRecord, ExecutionRepository, FlowRepository, HookMatch, HookRoute, SlugHookMatch,
+    UserRecord, UserRepository,
 };
 use crate::StorageError;
 
@@ -19,11 +24,24 @@ pub struct SqliteStorage {
 
 impl SqliteStorage {
     /// Creates a new SQLite storage with the given connection URL.
+    /// Enables WAL mode, normal sync, foreign keys, and 5s busy timeout for file DBs.
     /// Example URL: `sqlite://./data/z8run.db?mode=rwc`
     pub async fn new(database_url: &str) -> Result<Self, StorageError> {
+        let mut opts = SqliteConnectOptions::from_str(database_url)
+            .map_err(|e| StorageError::Database(format!("Invalid SQLite URL: {}", e)))?
+            .create_if_missing(true)
+            .busy_timeout(Duration::from_secs(5))
+            .foreign_keys(true);
+
+        if !database_url.contains(":memory:") {
+            opts = opts
+                .journal_mode(SqliteJournalMode::Wal)
+                .synchronous(SqliteSynchronous::Normal);
+        }
+
         let pool = SqlitePoolOptions::new()
             .max_connections(5)
-            .connect(database_url)
+            .connect_with(opts)
             .await
             .map_err(|e| StorageError::Database(format!("Failed to connect: {}", e)))?;
 
@@ -344,6 +362,31 @@ impl FlowRepository for SqliteStorage {
         }
     }
 
+    async fn find_hook_route_by_slug(
+        &self,
+        method: &str,
+        path: &str,
+    ) -> Result<Option<SlugHookMatch>, StorageError> {
+        let row: Option<(String, String, String)> = sqlx::query_as(
+            "SELECT flow_id, user_id, node_id FROM hook_routes WHERE (method = ?1 OR method = 'ANY') AND path = ?2 ORDER BY created_at DESC LIMIT 1",
+        )
+        .bind(method)
+        .bind(path)
+        .fetch_optional(&self.pool)
+        .await?;
+
+        match row {
+            Some((fid, uid, node_id)) => Ok(Some(SlugHookMatch {
+                flow_id: Uuid::parse_str(&fid)
+                    .map_err(|e| StorageError::Serialization(e.to_string()))?,
+                user_id: Uuid::parse_str(&uid)
+                    .map_err(|e| StorageError::Serialization(e.to_string()))?,
+                node_id,
+            })),
+            None => Ok(None),
+        }
+    }
+
     async fn get_deployment(&self, flow_id: Uuid) -> Result<Option<Flow>, StorageError> {
         let row: Option<(String,)> =
             sqlx::query_as("SELECT snapshot FROM flow_deployments WHERE flow_id = ?1")
@@ -355,6 +398,26 @@ impl FlowRepository for SqliteStorage {
             serde_json::from_str(&json).map_err(|e| StorageError::Serialization(e.to_string()))
         })
         .transpose()
+    }
+
+    async fn list_deployments(&self) -> Result<Vec<(Uuid, Uuid, Flow)>, StorageError> {
+        let rows: Vec<(String, String, String)> = sqlx::query_as(
+            "SELECT flow_id, user_id, snapshot FROM flow_deployments ORDER BY deployed_at DESC",
+        )
+        .fetch_all(&self.pool)
+        .await?;
+
+        let mut out = Vec::with_capacity(rows.len());
+        for (fid, uid, json) in rows {
+            let flow_id =
+                Uuid::parse_str(&fid).map_err(|e| StorageError::Serialization(e.to_string()))?;
+            let user_id =
+                Uuid::parse_str(&uid).map_err(|e| StorageError::Serialization(e.to_string()))?;
+            let flow: Flow = serde_json::from_str(&json)
+                .map_err(|e| StorageError::Serialization(e.to_string()))?;
+            out.push((flow_id, user_id, flow));
+        }
+        Ok(out)
     }
 
     async fn undeploy_flow(&self, flow_id: Uuid) -> Result<(), StorageError> {
@@ -405,21 +468,42 @@ impl ExecutionRepository for SqliteStorage {
         duration_ms: u64,
         error: Option<&str>,
     ) -> Result<(), StorageError> {
+        self.record_completion_with_logs(execution_id, status, duration_ms, error, None)
+            .await
+    }
+
+    async fn record_completion_with_logs(
+        &self,
+        execution_id: Uuid,
+        status: &str,
+        duration_ms: u64,
+        error: Option<&str>,
+        node_logs: Option<&serde_json::Value>,
+    ) -> Result<(), StorageError> {
         let id_str = execution_id.to_string();
         let completed_at = chrono::Utc::now().to_rfc3339();
         let dur = duration_ms as i64;
+        let logs_json = node_logs
+            .map(serde_json::to_string)
+            .transpose()
+            .map_err(|e| StorageError::Serialization(e.to_string()))?;
 
         sqlx::query(
             r#"
             UPDATE executions
-            SET status = ?1, completed_at = ?2, duration_ms = ?3, error = ?4
-            WHERE id = ?5 AND status = 'running'
+            SET status = ?1,
+                completed_at = ?2,
+                duration_ms = ?3,
+                error = ?4,
+                node_logs = COALESCE(?5, node_logs)
+            WHERE id = ?6 AND status = 'running'
             "#,
         )
         .bind(status)
         .bind(&completed_at)
         .bind(dur)
         .bind(error)
+        .bind(logs_json)
         .bind(&id_str)
         .execute(&self.pool)
         .await?;
@@ -865,5 +949,88 @@ mod tests {
             status(stale).await,
             ("stopped".to_string(), Some("interrupted".to_string()))
         );
+    }
+
+    #[tokio::test]
+    async fn test_wal_mode_concurrent_rw_slug_and_node_logs() {
+        let dir = std::env::temp_dir().join(format!("z8run-wal-test-{}", Uuid::now_v7()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db_path = dir.join("test.db");
+        let db_url = format!("sqlite://{}?mode=rwc", db_path.display());
+
+        let storage = SqliteStorage::new(&db_url).await.unwrap();
+        storage.migrate().await.unwrap();
+
+        let (journal_mode,): (String,) = sqlx::query_as("PRAGMA journal_mode")
+            .fetch_one(storage.pool())
+            .await
+            .unwrap();
+        assert_eq!(journal_mode.to_lowercase(), "wal");
+
+        let owner = Uuid::now_v7();
+        storage
+            .create_user(&UserRecord {
+                id: owner,
+                email: "wal@example.com".to_string(),
+                username: "wal".to_string(),
+                password_hash: "x".to_string(),
+                roles: vec!["user".to_string()],
+                created_at: chrono::Utc::now(),
+                updated_at: chrono::Utc::now(),
+            })
+            .await
+            .unwrap();
+
+        let flow = Flow::new("wal-flow");
+        storage.save_flow_with_user(&flow, owner).await.unwrap();
+        storage
+            .deploy_flow(
+                flow.id,
+                owner,
+                &flow,
+                &[route("POST", "/wazuh-alert", "n-hook")],
+            )
+            .await
+            .unwrap();
+
+        let slug_match = storage
+            .find_hook_route_by_slug("POST", "/wazuh-alert")
+            .await
+            .unwrap()
+            .expect("slug route should exist");
+        assert_eq!(slug_match.flow_id, flow.id);
+        assert_eq!(slug_match.user_id, owner);
+        assert_eq!(slug_match.node_id, "n-hook");
+
+        let deployments = storage.list_deployments().await.unwrap();
+        assert_eq!(deployments.len(), 1);
+        assert_eq!(deployments[0].0, flow.id);
+
+        // Concurrent readers & writers under WAL without SQLITE_BUSY.
+        let mut handles = Vec::new();
+        for i in 0..8 {
+            let st = storage.clone();
+            let fid = flow.id;
+            handles.push(tokio::spawn(async move {
+                let exec_id = st.record_start(fid, Uuid::now_v7()).await.unwrap();
+                let logs = serde_json::json!({
+                    format!("node-{i}"): {"status": "completed", "duration_us": 42}
+                });
+                st.record_completion_with_logs(exec_id, "completed", 12, None, Some(&logs))
+                    .await
+                    .unwrap();
+                let hist = st.get_history(fid, 20).await.unwrap();
+                assert!(!hist.is_empty());
+            }));
+        }
+        for h in handles {
+            h.await.unwrap();
+        }
+
+        let hist = storage.get_history(flow.id, 10).await.unwrap();
+        assert_eq!(hist.len(), 8);
+        assert!(hist.iter().all(|r| r.node_logs.is_object() && !r.node_logs.as_object().unwrap().is_empty()));
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

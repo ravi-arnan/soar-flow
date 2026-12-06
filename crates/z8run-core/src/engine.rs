@@ -21,20 +21,30 @@ pub enum EngineEvent {
     /// A flow started executing.
     FlowStarted { flow_id: Uuid, trace_id: Uuid },
     /// A node started processing.
-    NodeStarted { flow_id: Uuid, node_id: Uuid },
+    NodeStarted {
+        flow_id: Uuid,
+        trace_id: Uuid,
+        node_id: Uuid,
+    },
     /// A node finished processing.
     NodeCompleted {
         flow_id: Uuid,
+        trace_id: Uuid,
         node_id: Uuid,
         duration_us: u64,
         /// Truncated output payload for UI display (first output message).
         output_preview: Option<serde_json::Value>,
     },
     /// A node was skipped (received no message in a conditional branch).
-    NodeSkipped { flow_id: Uuid, node_id: Uuid },
+    NodeSkipped {
+        flow_id: Uuid,
+        trace_id: Uuid,
+        node_id: Uuid,
+    },
     /// A node failed.
     NodeError {
         flow_id: Uuid,
+        trace_id: Uuid,
         node_id: Uuid,
         error: String,
     },
@@ -549,6 +559,15 @@ impl FlowEngine {
         // Create channels ONLY for nodes that have incoming edges.
         // Root nodes (no incoming edges) won't get a receiver,
         // so they'll take the "generate trigger message" path.
+        let mut remaining_in_degree: HashMap<Uuid, usize> = HashMap::new();
+        let enabled_nodes: std::collections::HashSet<Uuid> =
+            flow.nodes.iter().filter(|n| n.enabled).map(|n| n.id).collect();
+        for edge in &flow.edges {
+            if enabled_nodes.contains(&edge.from_node) && enabled_nodes.contains(&edge.to_node) {
+                *remaining_in_degree.entry(edge.to_node).or_insert(0) += 1;
+            }
+        }
+
         for node in &flow.nodes {
             if node.enabled && nodes_with_incoming.contains(&node.id) {
                 let (tx, rx) = mpsc::channel(flow.config.buffer_size.max(self.default_buffer_size));
@@ -625,25 +644,62 @@ impl FlowEngine {
                         let Some(first_msg) = receiver.recv().await else {
                             // Channel closed with no message: inactive branch.
                             debug!(node_id = %node_id, "Node skipped (no message received)");
-                            let _ = event_tx.send(EngineEvent::NodeSkipped { flow_id, node_id });
+                            let _ = event_tx.send(EngineEvent::NodeSkipped {
+                                flow_id,
+                                trace_id,
+                                node_id,
+                            });
                             return Ok(());
                         };
 
-                        let _ = event_tx.send(EngineEvent::NodeStarted { flow_id, node_id });
+                        let _ = event_tx.send(EngineEvent::NodeStarted {
+                            flow_id,
+                            trace_id,
+                            node_id,
+                        });
 
                         let reg = registry.read().await;
                         let factory = reg.get(&node_type_str).ok_or_else(|| {
-                            Z8Error::Internal(format!(
+                            let err_msg = format!(
                                 "No executor registered for type '{}'",
                                 node_type_str
-                            ))
+                            );
+                            let _ = event_tx.send(EngineEvent::NodeError {
+                                flow_id,
+                                trace_id,
+                                node_id,
+                                error: err_msg.clone(),
+                            });
+                            Z8Error::Internal(err_msg)
                         })?;
-                        let mut executor = factory.create(node_config).await?;
+                        let mut executor = match factory.create(node_config).await {
+                            Ok(ex) => ex,
+                            Err(e) => {
+                                let _ = event_tx.send(EngineEvent::NodeError {
+                                    flow_id,
+                                    trace_id,
+                                    node_id,
+                                    error: e.to_string(),
+                                });
+                                return Err(e);
+                            }
+                        };
                         executor.set_event_emitter(event_tx.clone());
 
                         let mut next = Some(first_msg);
                         while let Some(msg) = next {
-                            let outputs = executor.process(msg).await?;
+                            let outputs = match executor.process(msg).await {
+                                Ok(out) => out,
+                                Err(e) => {
+                                    let _ = event_tx.send(EngineEvent::NodeError {
+                                        flow_id,
+                                        trace_id,
+                                        node_id,
+                                        error: e.to_string(),
+                                    });
+                                    return Err(e);
+                                }
+                            };
                             if output_preview.is_none() {
                                 output_preview =
                                     outputs.first().map(|m| truncate_payload(&m.payload));
@@ -654,16 +710,38 @@ impl FlowEngine {
                         }
                     } else {
                         // Root node: always processes a single trigger message.
-                        let _ = event_tx.send(EngineEvent::NodeStarted { flow_id, node_id });
+                        let _ = event_tx.send(EngineEvent::NodeStarted {
+                            flow_id,
+                            trace_id,
+                            node_id,
+                        });
 
                         let reg = registry.read().await;
                         let factory = reg.get(&node_type_str).ok_or_else(|| {
-                            Z8Error::Internal(format!(
+                            let err_msg = format!(
                                 "No executor registered for type '{}'",
                                 node_type_str
-                            ))
+                            );
+                            let _ = event_tx.send(EngineEvent::NodeError {
+                                flow_id,
+                                trace_id,
+                                node_id,
+                                error: err_msg.clone(),
+                            });
+                            Z8Error::Internal(err_msg)
                         })?;
-                        let mut executor = factory.create(node_config).await?;
+                        let mut executor = match factory.create(node_config).await {
+                            Ok(ex) => ex,
+                            Err(e) => {
+                                let _ = event_tx.send(EngineEvent::NodeError {
+                                    flow_id,
+                                    trace_id,
+                                    node_id,
+                                    error: e.to_string(),
+                                });
+                                return Err(e);
+                            }
+                        };
                         executor.set_event_emitter(event_tx.clone());
 
                         let root_msg = if let Some(ref tmsg) = trigger_clone {
@@ -678,7 +756,18 @@ impl FlowEngine {
                                 trace_id,
                             )
                         };
-                        let outputs = executor.process(root_msg).await?;
+                        let outputs = match executor.process(root_msg).await {
+                            Ok(out) => out,
+                            Err(e) => {
+                                let _ = event_tx.send(EngineEvent::NodeError {
+                                    flow_id,
+                                    trace_id,
+                                    node_id,
+                                    error: e.to_string(),
+                                });
+                                return Err(e);
+                            }
+                        };
                         output_preview = outputs.first().map(|m| truncate_payload(&m.payload));
                         dispatch_outputs(&outputs, &out_channels, &event_tx, flow_id, node_id)
                             .await;
@@ -687,6 +776,7 @@ impl FlowEngine {
                     let duration_us = start.elapsed().as_micros() as u64;
                     let _ = event_tx.send(EngineEvent::NodeCompleted {
                         flow_id,
+                        trace_id,
                         node_id,
                         duration_us,
                         output_preview,
@@ -730,17 +820,21 @@ impl FlowEngine {
                 }
             }
 
-            // Drop the original senders for this step's outgoing targets.
-            // The spawned tasks already cloned what they needed; those clones
-            // are now dropped too (tasks finished). By removing the originals
-            // here, downstream nodes that received NO message will see their
-            // channel close → recv() returns None → they complete gracefully.
-            // This is critical for conditional routing (switch/filter) where
-            // only one branch receives a message.
+            // Drop the original sender for a downstream target ONLY after ALL of its
+            // incoming edges have completed. Otherwise an asymmetric diamond branch
+            // (e.g. `if_else -> merge` alongside `if_else -> sub_step -> merge`)
+            // would drop `merge`'s sender before `sub_step` even starts.
             for &node_id in &step.node_ids {
                 let outgoing = flow.outgoing_edges(node_id);
                 for edge in &outgoing {
-                    channels.remove(&edge.to_node);
+                    if let Some(deg) = remaining_in_degree.get_mut(&edge.to_node) {
+                        *deg = deg.saturating_sub(1);
+                        if *deg == 0 {
+                            channels.remove(&edge.to_node);
+                        }
+                    } else {
+                        channels.remove(&edge.to_node);
+                    }
                 }
             }
         }
@@ -1039,5 +1133,107 @@ mod tests {
 
         // The functional payload is untouched.
         assert_eq!(payload["headers"]["Authorization"], "Bearer abc");
+    }
+
+    async fn run_diamond_and_collect_merge(
+        asymmetric: bool,
+        take_true_branch: bool,
+    ) -> (usize, bool) {
+        use crate::flow::Edge;
+
+        let engine = FlowEngine::new();
+        crate::nodes::register_builtin_nodes(&engine).await;
+
+        let mut flow = Flow::new("Diamond Test");
+        let trigger = Node::new("Trigger", "function")
+            .with_output("output", PortType::Any)
+            .with_config(serde_json::json!({
+                "outputValue": { "flag": take_true_branch }
+            }));
+        let if_node = Node::new("IfElse", "if-else")
+            .with_input("input", PortType::Any)
+            .with_output("true", PortType::Any)
+            .with_output("false", PortType::Any)
+            .with_config(serde_json::json!({
+                "field": "flag",
+                "operator": "==",
+                "value": true
+            }));
+        let branch_true = Node::new("BranchTrue", "debug")
+            .with_input("input", PortType::Any)
+            .with_output("output", PortType::Any);
+        let branch_false = Node::new("BranchFalse", "debug")
+            .with_input("input", PortType::Any)
+            .with_output("output", PortType::Any);
+        let merge = Node::new("Merge", "debug")
+            .with_input("input", PortType::Any)
+            .with_output("output", PortType::Any);
+
+        let (t_id, if_id, bt_id, bf_id, m_id) =
+            (trigger.id, if_node.id, branch_true.id, branch_false.id, merge.id);
+
+        flow.add_node(trigger);
+        flow.add_node(if_node);
+        flow.add_node(branch_false);
+        flow.add_node(merge);
+        flow.edges.push(Edge::new(t_id, "output", if_id, "input"));
+
+        if asymmetric {
+            // True branch goes directly to Merge; False branch goes via BranchFalse -> Merge.
+            flow.edges.push(Edge::new(if_id, "true", m_id, "input"));
+            flow.edges.push(Edge::new(if_id, "false", bf_id, "input"));
+            flow.edges.push(Edge::new(bf_id, "output", m_id, "input"));
+        } else {
+            flow.add_node(branch_true);
+            flow.edges.push(Edge::new(if_id, "true", bt_id, "input"));
+            flow.edges.push(Edge::new(if_id, "false", bf_id, "input"));
+            flow.edges.push(Edge::new(bt_id, "output", m_id, "input"));
+            flow.edges.push(Edge::new(bf_id, "output", m_id, "input"));
+        }
+
+        let flow_id = flow.id;
+        let mut events = engine.subscribe_events();
+        engine.execute(flow).await.unwrap();
+
+        tokio::time::timeout(Duration::from_secs(5), async {
+            let mut merge_completed = 0usize;
+            let mut merge_skipped = false;
+            loop {
+                match events.recv().await {
+                    Ok(EngineEvent::NodeCompleted { node_id, .. }) if node_id == m_id => {
+                        merge_completed += 1;
+                    }
+                    Ok(EngineEvent::NodeSkipped { node_id, .. }) if node_id == m_id => {
+                        merge_skipped = true;
+                    }
+                    Ok(EngineEvent::FlowCompleted { flow_id: fid, .. })
+                    | Ok(EngineEvent::FlowError { flow_id: fid, .. })
+                        if fid == flow_id =>
+                    {
+                        break (merge_completed, merge_skipped);
+                    }
+                    _ => continue,
+                }
+            }
+        })
+        .await
+        .expect("diamond flow did not complete in time")
+    }
+
+    #[tokio::test]
+    async fn diamond_merge_runs_for_symmetric_and_asymmetric_branches() {
+        for asymmetric in [false, true] {
+            for take_true in [true, false] {
+                let (completed, skipped) = run_diamond_and_collect_merge(asymmetric, take_true).await;
+                assert_eq!(
+                    completed, 1,
+                    "merge node did not run (asymmetric={asymmetric}, take_true={take_true})"
+                );
+                assert!(
+                    !skipped,
+                    "merge node was skipped (asymmetric={asymmetric}, take_true={take_true})"
+                );
+            }
+        }
     }
 }
