@@ -92,6 +92,76 @@ fn first_non_blank(payload: &Value, keys: &[&str]) -> String {
     String::new()
 }
 
+pub fn build_webhook_log_payload(payload: &Value) -> Value {
+    let ts = first_non_blank(payload, &["ts", "timestamp"]);
+    let ts = if ts.is_empty() {
+        chrono::Utc::now().to_rfc3339()
+    } else {
+        ts
+    };
+    let agent = first_non_blank(payload, &["agent", "agent_name"]);
+    let agent = if agent.is_empty() { "-".to_string() } else { agent };
+    let agent_id = first_non_blank(payload, &["agent_id", "agentId"]);
+    let agent_id = if agent_id.is_empty() { "-".to_string() } else { agent_id };
+    let url = first_non_blank(payload, &["url"]);
+    let path = first_non_blank(payload, &["path", "filepath", "filePath", "url"]);
+    let path = if path.is_empty() { "-".to_string() } else { path };
+    let hash = first_non_blank(payload, &["hash"]);
+    let severity = first_non_blank(payload, &["severity"]);
+    let severity = if severity.is_empty() { "INFO".to_string() } else { severity };
+    let verdict = first_non_blank(payload, &["verdict", "decision", "policy_tier"]);
+    let rule_id = first_non_blank(payload, &["rule_id"]);
+    let rule_desc = first_non_blank(payload, &["rule_desc", "rule_description"]);
+    let ai = first_non_blank(payload, &["ai", "ai_response"]);
+
+    let explicit_status = first_non_blank(payload, &["status"]);
+    let q_res = payload.pointer("/fleet_quarantine/result").and_then(|v| v.as_str());
+    let s_res = payload.pointer("/fleet_sinkhole/result").and_then(|v| v.as_str());
+    let status = if !explicit_status.is_empty() {
+        explicit_status
+    } else if q_res == Some("queued") {
+        "quarantined".to_string()
+    } else if q_res == Some("skipped-system-file") {
+        "notify-hold".to_string()
+    } else if s_res == Some("queued") {
+        "sinkholed".to_string()
+    } else if q_res == Some("failed") || s_res == Some("failed") {
+        "ar-failed".to_string()
+    } else if payload.get("needs_decision").and_then(|v| v.as_bool()) == Some(true) {
+        "pending-hitl".to_string()
+    } else if payload.get("autonomy").and_then(|v| v.as_str()) == Some("notify-hold") {
+        "notify-hold".to_string()
+    } else if payload.get("policy_tier").and_then(|v| v.as_str()) == Some("observe")
+        || payload.get("verdict").and_then(|v| v.as_str()) == Some("aman")
+    {
+        "observed".to_string()
+    } else {
+        "alerted".to_string()
+    };
+
+    let mut out = json!({
+        "ts": ts,
+        "agent": agent,
+        "agent_id": agent_id,
+        "path": path,
+        "hash": hash,
+        "severity": severity,
+        "status": status,
+        "ai": ai,
+        "url": url,
+        "verdict": verdict,
+        "rule_id": rule_id,
+        "rule_desc": rule_desc,
+    });
+    if let Some(rl) = payload.get("rule_level").filter(|v| !v.is_null()) {
+        out["rule_level"] = rl.clone();
+    }
+    if let Some(sc) = payload.get("syscheck").filter(|v| v.is_object()) {
+        out["syscheck"] = sc.clone();
+    }
+    out
+}
+
 #[async_trait::async_trait]
 impl NodeExecutor for SoarFleetNode {
     async fn process(&self, msg: FlowMessage) -> Z8Result<Vec<FlowMessage>> {
@@ -117,12 +187,13 @@ impl NodeExecutor for SoarFleetNode {
                     }
                     return Ok(vec![msg.derive(msg.source_node, "output", out)]);
                 }
+                let log_body = build_webhook_log_payload(&msg.payload);
                 let res = http_json(
                     Method::POST,
                     &format!("{fleet}/webhook-log"),
                     fleet_tok.as_deref(),
                     &[],
-                    Some(&msg.payload),
+                    Some(&log_body),
                     8000,
                 )
                 .await;
@@ -271,6 +342,7 @@ impl NodeExecutor for SoarFleetNode {
                     .unwrap_or("");
                 let target = first_non_blank(&msg.payload, &["filepath", "url"]);
 
+                let mut canonical_did: Option<Value> = None;
                 let regist = if !is_hitl && (sev == "INFO" || tier == "observe") {
                     json!({ "attempted": false, "result": "skipped-info-observe" })
                 } else if key.is_empty() || target.is_empty() {
@@ -302,7 +374,12 @@ impl NodeExecutor for SoarFleetNode {
                     )
                     .await
                     {
-                        Ok((200..=299, r)) => json!({ "attempted": true, "result": r }),
+                        Ok((200..=299, r)) => {
+                            if let Some(d) = r.get("did").filter(|v| v.as_str().is_some_and(|s| !s.is_empty())) {
+                                canonical_did = Some(d.clone());
+                            }
+                            json!({ "attempted": true, "result": r })
+                        }
                         Ok((st, r)) => {
                             json!({ "attempted": true, "result": "failed", "status": st, "detail": r })
                         }
@@ -312,6 +389,9 @@ impl NodeExecutor for SoarFleetNode {
 
                 if let Some(obj) = out.as_object_mut() {
                     obj.insert("decision_registry".into(), regist);
+                    if let Some(d) = canonical_did {
+                        obj.insert("did".into(), d);
+                    }
                 }
                 Ok(vec![msg.derive(msg.source_node, "output", out)])
             }
@@ -327,6 +407,12 @@ impl NodeExecutor for SoarFleetNode {
                     .get("did")
                     .and_then(|v| v.as_str())
                     .unwrap_or("");
+                let agent_id_hint = msg
+                    .payload
+                    .get("agentId")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .trim();
                 let action = msg
                     .payload
                     .get("registryAction")
@@ -348,7 +434,7 @@ impl NodeExecutor for SoarFleetNode {
                         &format!("{al_url}/decision/resolve"),
                         al_tok.as_deref(),
                         &[],
-                        Some(&json!({ "hash": did, "action": action, "by": analyst })),
+                        Some(&json!({ "hash": did, "agent_id": agent_id_hint, "action": action, "by": analyst })),
                         5000,
                     )
                     .await
@@ -366,12 +452,27 @@ impl NodeExecutor for SoarFleetNode {
                 };
 
                 if !resolve_ok {
+                    let err_reason = reg
+                        .get("error")
+                        .and_then(|v| v.as_str())
+                        .map(str::to_string)
+                        .unwrap_or_else(|| "keputusan tidak ditemukan atau kedaluwarsa".to_string());
                     if let Some(obj) = out.as_object_mut() {
                         obj.insert("registry".into(), reg);
+                        obj.insert("resolve_error".into(), json!(err_reason));
                         obj.insert("filePath".into(), json!(""));
                         obj.insert("decision_action".into(), json!(""));
                     }
                     return Ok(vec![msg.derive(msg.source_node, "error", out)]);
+                }
+
+                if reg.get("duplicate").and_then(|v| v.as_bool()) == Some(true) {
+                    if let Some(obj) = out.as_object_mut() {
+                        obj.insert("duplicate".into(), json!(true));
+                        obj.insert("registry".into(), reg);
+                        obj.insert("decision_action".into(), json!(action));
+                    }
+                    return Ok(vec![msg.derive(msg.source_node, "empty", out)]);
                 }
 
                 let file_path = reg
@@ -400,12 +501,22 @@ impl NodeExecutor for SoarFleetNode {
                     .or_else(|| msg.payload.get("agentId").and_then(|v| v.as_str()))
                     .unwrap_or("000")
                     .to_string();
+                let do_block = msg
+                    .payload
+                    .get("doBlock")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
 
                 let mut fleet_logged = false;
-                if !self.dry_run {
+                if !self.dry_run && !do_block {
+                    let agent_display = reg
+                        .get("agent_name")
+                        .and_then(|v| v.as_str())
+                        .filter(|s| !s.is_empty())
+                        .unwrap_or(&agent_id);
                     let log_body = json!({
                         "agent_id": agent_id,
-                        "agent": reg.get("agent_name").cloned().unwrap_or(json!("")),
+                        "agent": agent_display,
                         "path": if is_phish { url_str.clone() } else { file_path.clone() },
                         "url": if is_phish { url_str.clone() } else { String::new() },
                         "hash": reg.get("hash").cloned().unwrap_or(json!("")),
@@ -672,6 +783,7 @@ impl NodeExecutor for SoarFleetNode {
                     .get("analyst")
                     .and_then(|v| v.as_str())
                     .unwrap_or("analyst");
+                let actor: String = format!("telegram-hitl:{analyst}").chars().take(64).collect();
                 let status_str = if self.dry_run {
                     "diantrekan-fleet"
                 } else {
@@ -684,7 +796,7 @@ impl NodeExecutor for SoarFleetNode {
                             "agent_id": agent_id,
                             "action": fleet_action,
                             "target": arg,
-                            "by": format!("telegram-hitl:{analyst}"),
+                            "by": actor,
                         })),
                         10000,
                     )
@@ -699,6 +811,43 @@ impl NodeExecutor for SoarFleetNode {
                         _ => "gagal",
                     }
                 };
+
+                if !self.dry_run {
+                    let reg = msg.payload.get("registry").unwrap_or(&Value::Null);
+                    let agent_display = reg
+                        .get("agent_name")
+                        .and_then(|v| v.as_str())
+                        .filter(|s| !s.is_empty())
+                        .unwrap_or(&agent_id);
+                    let log_status = if status_str == "gagal" {
+                        "ar-failed"
+                    } else if is_domain {
+                        "analyst-sinkhole"
+                    } else {
+                        "analyst-quarantine"
+                    };
+                    let log_body = json!({
+                        "agent_id": agent_id,
+                        "agent": agent_display,
+                        "path": if is_domain { first_non_blank(&msg.payload, &["url", "filePath"]) } else { arg.clone() },
+                        "url": if is_domain { first_non_blank(&msg.payload, &["url"]) } else { String::new() },
+                        "hash": reg.get("hash").cloned().unwrap_or(json!("")),
+                        "severity": reg.get("severity").cloned().unwrap_or(json!("INFO")),
+                        "status": log_status,
+                        "by": actor,
+                        "action": fleet_action,
+                        "ai": format!("keputusan analis via Telegram ({analyst}): {status_str}"),
+                    });
+                    let _ = http_json(
+                        Method::POST,
+                        &format!("{fleet}/webhook-log"),
+                        fleet_tok.as_deref(),
+                        &[],
+                        Some(&log_body),
+                        5000,
+                    )
+                    .await;
+                }
 
                 if let Some(obj) = out.as_object_mut() {
                     obj.insert("status".into(), json!(status_str));
@@ -867,5 +1016,50 @@ mod tests {
         assert_eq!(out[0].source_port, "output");
         assert_eq!(out[0].payload["escalated_count"], 2);
         assert_eq!(out[0].payload["skipped_count"], 1);
+    }
+
+    #[test]
+    fn build_webhook_log_payload_maps_fleet_fields_and_status() {
+        let mal_q = build_webhook_log_payload(&json!({
+            "timestamp": "2026-12-07T03:00:00Z",
+            "agent_name": "ravi-zorin",
+            "agent_id": "003",
+            "filepath": "/tmp/evil.exe",
+            "hash": "a".repeat(64),
+            "severity": "CRITICAL",
+            "decision": "vt-confirmed",
+            "rule_id": "100001",
+            "rule_level": 12,
+            "rule_description": "Malware detected",
+            "ai_response": "Isolasi segera",
+            "fleet_quarantine": { "result": "queued" },
+            "syscheck": { "size_after": "1024" }
+        }));
+        assert_eq!(mal_q["agent"], "ravi-zorin");
+        assert_eq!(mal_q["path"], "/tmp/evil.exe");
+        assert_eq!(mal_q["ai"], "Isolasi segera");
+        assert_eq!(mal_q["rule_desc"], "Malware detected");
+        assert_eq!(mal_q["status"], "quarantined");
+        assert_eq!(mal_q["syscheck"]["size_after"], "1024");
+
+        let sys = build_webhook_log_payload(&json!({
+            "agent_name": "ravi-debian",
+            "agent_id": "010",
+            "filepath": "/etc/hosts",
+            "autonomy": "notify-hold",
+            "fleet_quarantine": { "result": "skipped-system-file" }
+        }));
+        assert_eq!(sys["status"], "notify-hold");
+
+        let ph = build_webhook_log_payload(&json!({
+            "agent_name": "ravi-zorin",
+            "agent_id": "003",
+            "url": "https://evil.invalid/login",
+            "verdict": "malicious",
+            "fleet_sinkhole": { "result": "queued" }
+        }));
+        assert_eq!(ph["path"], "https://evil.invalid/login");
+        assert_eq!(ph["status"], "sinkholed");
+        assert_eq!(ph["verdict"], "malicious");
     }
 }

@@ -436,6 +436,8 @@ impl FlowRepository for SqliteStorage {
     }
 }
 
+static EXECUTION_INSERT_COUNT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 #[async_trait::async_trait]
 impl ExecutionRepository for SqliteStorage {
     async fn record_start(&self, flow_id: Uuid, trace_id: Uuid) -> Result<Uuid, StorageError> {
@@ -457,6 +459,37 @@ impl ExecutionRepository for SqliteStorage {
         .bind(&started_at)
         .execute(&self.pool)
         .await?;
+
+        let n = EXECUTION_INSERT_COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        if n % 100 == 0 {
+            let retention_days = std::env::var("Z8_EXECUTIONS_RETENTION_DAYS")
+                .ok()
+                .and_then(|s| s.trim().parse::<i64>().ok())
+                .filter(|&d| d > 0)
+                .unwrap_or(30);
+            let max_rows = std::env::var("Z8_EXECUTIONS_MAX_ROWS")
+                .ok()
+                .and_then(|s| s.trim().parse::<i64>().ok())
+                .filter(|&m| m > 0)
+                .unwrap_or(20_000);
+            let cutoff = (chrono::Utc::now() - chrono::Duration::days(retention_days)).to_rfc3339();
+            let _ = sqlx::query(
+                "DELETE FROM executions WHERE status != 'running' AND julianday(started_at) < julianday(?1)",
+            )
+            .bind(&cutoff)
+            .execute(&self.pool)
+            .await;
+            let _ = sqlx::query(
+                r#"
+                DELETE FROM executions
+                WHERE status != 'running'
+                  AND id NOT IN (SELECT id FROM executions ORDER BY started_at DESC LIMIT ?1)
+                "#,
+            )
+            .bind(max_rows)
+            .execute(&self.pool)
+            .await;
+        }
 
         Ok(id)
     }

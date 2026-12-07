@@ -449,7 +449,8 @@ pub fn evaluate_malware(input: &Value, th: &TiThresholds) -> Value {
         ("INFO", "INFO", "INFO", true, "no-indicator")
     };
 
-    let notify = is_canary_tampered
+    let notify = is_system_file
+        || is_canary_tampered
         || is_double_extension
         || !(decision == "no-indicator" && is_benign_ext);
 
@@ -459,7 +460,10 @@ pub fn evaluate_malware(input: &Value, th: &TiThresholds) -> Value {
         .filter(|s| !s.is_empty());
     let hash_key = match hash_str {
         Some(h) => h.to_ascii_lowercase(),
-        None => format!("chain:{rule_id}:{agent_id}"),
+        None => {
+            let fp = input.get("filepath").and_then(|v| v.as_str()).unwrap_or("");
+            format!("nohash:{}", phish_hash_hex(&format!("{agent_id}|{rule_id}|{fp}")))
+        }
     };
 
     let (tier, confidence, autonomy, needs_decision, action_kind, deadline_secs, reason) =
@@ -593,6 +597,7 @@ pub fn evaluate_malware(input: &Value, th: &TiThresholds) -> Value {
         ("did", json!(did)),
         ("policy_reason", json!(reason)),
         ("should_active_response", json!(should_active_response)),
+        ("syscheck", input.get("syscheck").cloned().unwrap_or(Value::Null)),
     ] {
         out.insert(k.to_string(), v);
     }
@@ -1124,5 +1129,31 @@ mod tests {
         }));
         assert_eq!(malformed_200["verdict"], "unverified");
         assert_eq!(malformed_200["degraded"], true);
+    }
+
+    #[test]
+    fn system_file_with_conf_ext_still_notifies_and_hashless_keys_do_not_collide() {
+        let resolv = evaluate_malware(
+            &json!({
+                "filename": "resolv.conf",
+                "filepath": "/etc/resolv.conf",
+                "is_system_file": true,
+            }),
+            &default_th(),
+        );
+        assert_eq!(resolv["policy_tier"], "manual-config");
+        assert_eq!(resolv["notify"], true);
+        assert_eq!(resolv["should_active_response"], false);
+
+        let a = evaluate_malware(
+            &json!({ "agent_id": "003", "rule_id": "100001", "filepath": "/tmp/a.sh", "is_exec": true }),
+            &default_th(),
+        );
+        let b = evaluate_malware(
+            &json!({ "agent_id": "003", "rule_id": "100001", "filepath": "/tmp/b.sh", "is_exec": true }),
+            &default_th(),
+        );
+        assert_ne!(a["decision_key"], b["decision_key"]);
+        assert_ne!(a["did"], b["did"]);
     }
 }

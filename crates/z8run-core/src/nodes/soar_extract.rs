@@ -240,6 +240,7 @@ fn extract_malware(body: &Value) -> Value {
         "is_canary_tampered": is_canary_tampered,
         "is_double_extension": is_double_extension,
         "timestamp": timestamp,
+        "syscheck": body.get("syscheck").cloned().unwrap_or(Value::Null),
     })
 }
 

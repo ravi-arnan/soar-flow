@@ -546,16 +546,20 @@ impl NodeExecutor for SoarCacheNode {
                     }
 
                     let gsb_outcome: Option<(bool, String)> = if self.dry_run {
-                        let th = item
-                            .get("gsb_threat")
-                            .and_then(|v| v.as_bool())
-                            .unwrap_or(false);
-                        let tp = item
-                            .get("gsb_type")
-                            .and_then(|v| v.as_str())
-                            .unwrap_or("MALWARE")
-                            .to_string();
-                        Some((th, tp))
+                        if item.get("gsb_incomplete").and_then(|v| v.as_bool()) == Some(true) {
+                            None
+                        } else {
+                            let th = item
+                                .get("gsb_threat")
+                                .and_then(|v| v.as_bool())
+                                .unwrap_or(false);
+                            let tp = item
+                                .get("gsb_type")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("MALWARE")
+                                .to_string();
+                            Some((th, tp))
+                        }
                     } else {
                         let gsb = fetch_gsb_url(url).await;
                         let st = gsb.get("statusCode").and_then(|v| v.as_u64()).unwrap_or(0);
@@ -665,7 +669,7 @@ impl NodeExecutor for SoarCacheNode {
                     }
                 }
 
-                if blocked.is_empty() && review.is_empty() {
+                if blocked.is_empty() && review.is_empty() && failed.is_empty() && incomplete == 0 {
                     return Ok(vec![msg.derive(
                         msg.source_node,
                         "empty",
@@ -689,6 +693,9 @@ impl NodeExecutor for SoarCacheNode {
                 }
                 if !failed.is_empty() {
                     parts.push_str(&format!("GAGAL {} | ", failed.len()));
+                }
+                if incomplete > 0 {
+                    parts.push_str(&format!("UNVERIFIED {} | ", incomplete));
                 }
                 parts.push_str(&format!("Total dicek {checked}"));
 
@@ -863,5 +870,27 @@ mod tests {
         )
         .unwrap();
         assert_eq!(nf["not_found"], true);
+    }
+
+    #[tokio::test]
+    async fn proactive_scan_emits_output_when_incomplete_even_if_blocked_empty() {
+        let node = make_node("proactive_scan", true);
+        let msg = FlowMessage::new(
+            Uuid::now_v7(),
+            "output",
+            json!({
+                "items": [
+                    { "url": "https://unverified.invalid/x", "gsb_incomplete": true }
+                ]
+            }),
+            Uuid::now_v7(),
+        );
+        let out = node.process(msg).await.unwrap();
+        assert_eq!(out[0].source_port, "output");
+        assert_eq!(out[0].payload["incomplete"], 1);
+        assert!(out[0].payload["message"]
+            .as_str()
+            .unwrap()
+            .contains("UNVERIFIED 1"));
     }
 }

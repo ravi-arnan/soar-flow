@@ -90,6 +90,20 @@ pub fn build_guarded_prompt(payload: &Value) -> String {
         );
     }
 
+    if let Some(chain) = payload.get("chain").filter(|v| v.is_object()) {
+        return format!(
+            "{guard}Anda adalah analis SOC. Respon HANYA dalam Bahasa Indonesia formal, 2-3 kalimat, tanpa markdown dan JANGAN gunakan em dash atau en dash.\n\nRule: <untrusted_data>{desc}</untrusted_data>\nProcess: <untrusted_data>{img}</untrusted_data>\nCommandLine: <untrusted_data>{cmd}</untrusted_data>\nParent: <untrusted_data>{pimg}</untrusted_data>\nUser: <untrusted_data>{user}</untrusted_data>\nSeverity: {sev}\nAlasan kebijakan: {reason}\n\nJelaskan risiko rantai proses ini dan langkah investigasi yang disarankan.",
+            guard = INJECTION_GUARD,
+            desc = safe_field(payload.get("rule_description"), 180),
+            img = safe_field(chain.get("image"), 200),
+            cmd = safe_field(chain.get("commandLine"), 300),
+            pimg = safe_field(chain.get("parentImage"), 200),
+            user = safe_field(chain.get("user"), 80),
+            sev = safe_field(payload.get("severityLabel").or_else(|| payload.get("severity")), 32),
+            reason = safe_field(payload.get("policy_reason"), 200),
+        );
+    }
+
     format!(
         "{guard}Anda adalah analis SOC. Respon HANYA dalam Bahasa Indonesia formal, 2-3 kalimat, tanpa markdown dan JANGAN gunakan em dash atau en dash.\n\nFile: <untrusted_data>{file}</untrusted_data>\nPath: <untrusted_data>{path}</untrusted_data>\nSeverity: {sev}\nDeteksi: {det}\nAlasan kebijakan: {reason}\n\nJelaskan risiko dan tindakan yang disarankan.",
         guard = INJECTION_GUARD,

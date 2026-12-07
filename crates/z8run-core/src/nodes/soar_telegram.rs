@@ -181,6 +181,13 @@ pub fn format_alert_message(payload: &Value) -> String {
             return m.to_string();
         }
     }
+    if payload.get("agent_id").is_none() {
+        if let Some(err) = payload.get("error").and_then(|v| v.as_str()) {
+            if !err.trim().is_empty() {
+                return format!("ALERT SISTEM SOAR: {}", err.trim());
+            }
+        }
+    }
 
     let sev = payload
         .get("severityLabel")
@@ -251,11 +258,21 @@ impl NodeExecutor for SoarTelegramNode {
                     .get("callbackQueryId")
                     .and_then(|v| v.as_str())
                     .unwrap_or("");
+                let recognized = msg
+                    .payload
+                    .get("recognized")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(true);
+                let answer_text = if recognized {
+                    "Keputusan diproses"
+                } else {
+                    "Aksi callback tidak dikenali"
+                };
                 (
                     "answerCallbackQuery",
                     json!({
                         "callback_query_id": cqid,
-                        "text": "Keputusan diproses",
+                        "text": answer_text,
                     }),
                 )
             }
@@ -285,11 +302,43 @@ impl NodeExecutor for SoarTelegramNode {
                 let action = msg
                     .payload
                     .get("decision_action")
+                    .or_else(|| msg.payload.get("registryAction"))
                     .and_then(|v| v.as_str())
+                    .filter(|s| !s.is_empty())
                     .unwrap_or("selesai");
-                let footer = format!(
-                    "\n\nKeputusan: {action} oleh {analyst} pada {decided_at} WITA"
-                );
+                let resolve_error = msg
+                    .payload
+                    .get("resolve_error")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .trim();
+                let ar_status = msg
+                    .payload
+                    .get("status")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("");
+                let ar_detail = msg
+                    .payload
+                    .get("detail")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("periksa fleet-monitor");
+                let is_dup = msg
+                    .payload
+                    .get("duplicate")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
+
+                let footer = if !resolve_error.is_empty() {
+                    format!("\n\nGagal memproses keputusan ({resolve_error}) oleh {analyst}")
+                } else if is_dup {
+                    format!("\n\nKeputusan sudah diproses sebelumnya (klik ulang oleh {analyst})")
+                } else if ar_status == "gagal" {
+                    format!("\n\nGagal eksekusi {action} ({ar_detail}) oleh {analyst} pada {decided_at} WITA")
+                } else if ar_status == "skipped-system-file" {
+                    format!("\n\nAksi {action} dilewati (file sistem dilindungi) oleh {analyst} pada {decided_at} WITA")
+                } else {
+                    format!("\n\nKeputusan: {action} oleh {analyst} pada {decided_at} WITA")
+                };
                 let footer_chars = footer.chars().count();
                 let max_orig = 4096usize.saturating_sub(footer_chars);
                 let orig_trimmed: String = orig.chars().take(max_orig).collect();
@@ -653,5 +702,55 @@ mod tests {
             chunks.join(" ").split_whitespace().collect::<Vec<_>>(),
             long.split_whitespace().collect::<Vec<_>>()
         );
+    }
+
+    #[tokio::test]
+    async fn edit_message_reports_failure_and_duplicate_states() {
+        let node = SoarTelegramNode {
+            name: "tg".into(),
+            operation: "edit_message".into(),
+            bot_token: "dummy".into(),
+            chat_id: "123".into(),
+            alert_log_url: String::new(),
+            dry_run: true,
+        };
+        let fail_msg = FlowMessage::new(
+            Uuid::now_v7(),
+            "error",
+            json!({
+                "origText": "ALERT",
+                "analyst": "Ravi",
+                "decidedAt": "2026-12-07 11:00:00",
+                "decision_action": "sinkhole",
+                "status": "gagal",
+                "detail": "target bukan domain valid",
+                "chatId": 123,
+                "messageId": 99
+            }),
+            Uuid::now_v7(),
+        );
+        let fail_out = node.process(fail_msg).await.unwrap();
+        let fail_txt = fail_out[0].payload["telegram_result"]["payload"]["text"]
+            .as_str()
+            .unwrap();
+        assert!(fail_txt.contains("Gagal eksekusi sinkhole (target bukan domain valid)"));
+
+        let dup_msg = FlowMessage::new(
+            Uuid::now_v7(),
+            "empty",
+            json!({
+                "origText": "ALERT",
+                "analyst": "Ravi",
+                "duplicate": true,
+                "chatId": 123,
+                "messageId": 99
+            }),
+            Uuid::now_v7(),
+        );
+        let dup_out = node.process(dup_msg).await.unwrap();
+        let dup_txt = dup_out[0].payload["telegram_result"]["payload"]["text"]
+            .as_str()
+            .unwrap();
+        assert!(dup_txt.contains("sudah diproses sebelumnya"));
     }
 }

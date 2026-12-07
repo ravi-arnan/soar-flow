@@ -1216,6 +1216,12 @@ async fn hook_handler(
         info!(flow_id = %flow_id, node_id = %hook.node_id, "Hook rejected by trigger auth policy");
         return rejection;
     }
+    if trigger_config["authType"].as_str().unwrap_or("none") == "none" {
+        if let Err(rejection) = verify_soar_webhook_secret(&headers, false) {
+            warn!(flow_id = %flow_id, node_id = %hook.node_id, "Hook rejected: missing or invalid X-SOAR-Webhook-Secret");
+            return rejection;
+        }
+    }
 
     // Bound concurrent executions per flow (A-06). The slot is held until this
     // handler returns; by then the execution has finished or been cancelled.
@@ -1314,20 +1320,39 @@ async fn hook_handler(
     await_flow_response(flow_id, trace_id, rx, &state).await
 }
 
-/// POST /webhook/{slug}
-///
-/// n8n-compatible webhook entrypoint for SOAR callers (`soar-agent`,
-/// `fleet-monitor`, `tg-callback-poller`, `benchmark-soar.py`).
-/// Validates optional `X-SOAR-Webhook-Secret` against `SOAR_WEBHOOK_SECRET`
-/// (fallback `N8N_WEBHOOK_SECRET`), resolves the deployed flow by slug path,
-/// and runs async by default (`responseMode: "onReceived"`).
-pub async fn soar_webhook_handler(
-    State(state): State<Arc<AppState>>,
-    Path(slug): Path<String>,
-    Query(query_params): Query<HashMap<String, String>>,
-    headers: HeaderMap,
-    body: String,
-) -> impl IntoResponse {
+fn verify_soar_webhook_secret_with(
+    headers: &HeaderMap,
+    expected_secret: Option<&str>,
+    allow_unauth: bool,
+    require_configured: bool,
+) -> Result<(), (StatusCode, Json<serde_json::Value>)> {
+    if allow_unauth {
+        return Ok(());
+    }
+    if let Some(expected) = expected_secret.map(str::trim).filter(|s| !s.is_empty()) {
+        let provided = headers
+            .get("x-soar-webhook-secret")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("");
+        if !ct_eq(provided.as_bytes(), expected.as_bytes()) {
+            return Err((
+                StatusCode::UNAUTHORIZED,
+                Json(serde_json::json!({"error": "Unauthorized: invalid or missing X-SOAR-Webhook-Secret"})),
+            ));
+        }
+    } else if require_configured {
+        return Err((
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(serde_json::json!({"error": "Webhook secret not configured"})),
+        ));
+    }
+    Ok(())
+}
+
+fn verify_soar_webhook_secret(
+    headers: &HeaderMap,
+    require_configured: bool,
+) -> Result<(), (StatusCode, Json<serde_json::Value>)> {
     let expected_secret = std::env::var("SOAR_WEBHOOK_SECRET")
         .ok()
         .filter(|s| !s.trim().is_empty())
@@ -1343,25 +1368,31 @@ pub async fn soar_webhook_handler(
             .map(str::trim),
         Some("1") | Some("true") | Some("TRUE")
     );
+    verify_soar_webhook_secret_with(
+        headers,
+        expected_secret.as_deref(),
+        allow_unauth,
+        require_configured,
+    )
+}
 
-    if let Some(expected) = expected_secret {
-        let provided = headers
-            .get("x-soar-webhook-secret")
-            .and_then(|v| v.to_str().ok())
-            .unwrap_or("");
-        if !ct_eq(provided.as_bytes(), expected.trim().as_bytes()) {
-            warn!(slug = %slug, "SOAR webhook rejected: invalid X-SOAR-Webhook-Secret");
-            return (
-                StatusCode::UNAUTHORIZED,
-                Json(serde_json::json!({"error": "Unauthorized: invalid or missing X-SOAR-Webhook-Secret"})),
-            );
-        }
-    } else if !allow_unauth {
-        warn!(slug = %slug, "SOAR webhook rejected: webhook secret not configured");
-        return (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(serde_json::json!({"error": "Webhook secret not configured"})),
-        );
+/// POST /webhook/{slug}
+///
+/// n8n-compatible webhook entrypoint for SOAR callers (`soar-agent`,
+/// `fleet-monitor`, `tg-callback-poller`, `benchmark-soar.py`).
+/// Validates optional `X-SOAR-Webhook-Secret` against `SOAR_WEBHOOK_SECRET`
+/// (fallback `N8N_WEBHOOK_SECRET`), resolves the deployed flow by slug path,
+/// and runs async by default (`responseMode: "onReceived"`).
+pub async fn soar_webhook_handler(
+    State(state): State<Arc<AppState>>,
+    Path(slug): Path<String>,
+    Query(query_params): Query<HashMap<String, String>>,
+    headers: HeaderMap,
+    body: String,
+) -> impl IntoResponse {
+    if let Err(rejection) = verify_soar_webhook_secret(&headers, true) {
+        warn!(slug = %slug, "SOAR webhook rejected by shared-secret check");
+        return rejection;
     }
 
     let sub_path = normalize_hook_path(&slug);
@@ -1940,5 +1971,34 @@ mod tests {
         assert!(!ct_eq(b"abc", b"abd"));
         assert!(!ct_eq(b"abc", b"abcd"));
         assert!(ct_eq(b"", b""));
+    }
+
+    #[test]
+    fn verify_soar_webhook_secret_enforces_secret_when_configured() {
+        let valid = headers(&[("x-soar-webhook-secret", "sec-123")]);
+        let wrong = headers(&[("x-soar-webhook-secret", "wrong")]);
+        let empty = HeaderMap::new();
+
+        assert!(verify_soar_webhook_secret_with(&valid, Some("sec-123"), false, false).is_ok());
+        assert_eq!(
+            verify_soar_webhook_secret_with(&wrong, Some("sec-123"), false, false)
+                .unwrap_err()
+                .0,
+            StatusCode::UNAUTHORIZED
+        );
+        assert_eq!(
+            verify_soar_webhook_secret_with(&empty, Some("sec-123"), false, false)
+                .unwrap_err()
+                .0,
+            StatusCode::UNAUTHORIZED
+        );
+        assert!(verify_soar_webhook_secret_with(&empty, None, false, false).is_ok());
+        assert_eq!(
+            verify_soar_webhook_secret_with(&empty, None, false, true)
+                .unwrap_err()
+                .0,
+            StatusCode::INTERNAL_SERVER_ERROR
+        );
+        assert!(verify_soar_webhook_secret_with(&empty, None, true, true).is_ok());
     }
 }
