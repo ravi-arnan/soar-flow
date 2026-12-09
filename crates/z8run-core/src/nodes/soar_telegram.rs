@@ -175,16 +175,114 @@ pub fn build_inline_keyboard(payload: &Value) -> Option<Value> {
     Some(json!({ "inline_keyboard": [row] }))
 }
 
-pub fn format_alert_message(payload: &Value) -> String {
+fn escape_html(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for ch in s.chars() {
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            _ => out.push(ch),
+        }
+    }
+    out
+}
+
+fn truncate_chars(s: &str, max_chars: usize) -> String {
+    let mut chars = s.chars();
+    let taken: String = chars.by_ref().take(max_chars).collect();
+    if chars.next().is_some() {
+        format!("{taken}...")
+    } else {
+        taken
+    }
+}
+
+fn status_label_for_payload(payload: &Value) -> &'static str {
+    let autonomy = payload
+        .get("autonomy")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    let needs_decision = payload
+        .get("needs_decision")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    let fq_res = payload
+        .pointer("/fleet_quarantine/result")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    let fs_res = payload
+        .pointer("/fleet_sinkhole/result")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+
+    if autonomy == "auto" {
+        if fq_res == "queued" {
+            return "Karantina otomatis (antrean Fleet)";
+        }
+        if fs_res == "queued" || payload.get("auto_block").and_then(|v| v.as_bool()) == Some(true) {
+            return "Blokir domain otomatis (sinkhole)";
+        }
+        if fq_res == "failed" || fs_res == "failed" {
+            return "Aksi otomatis gagal (perlu cek agent)";
+        }
+        return "Aksi otomatis dipicu";
+    }
+    if needs_decision {
+        return "Menunggu persetujuan analis";
+    }
+    if autonomy == "notify-hold" || payload.get("is_system_file").and_then(|v| v.as_bool()) == Some(true) {
+        return "Ditahan (file konfigurasi sistem)";
+    }
+    "Observasi"
+}
+
+fn malware_title_for_payload(payload: &Value) -> &'static str {
+    let is_chain = payload.get("chain").is_some_and(|v| v.is_object());
+    let is_sys = payload
+        .get("is_system_file")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    let sev = payload
+        .get("severity")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    let decision = payload
+        .get("decision")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    let unknown_exec = payload
+        .get("unknown_exec_review")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+
+    if is_chain {
+        "RANTAI PROSES MENCURIGAKAN"
+    } else if is_sys {
+        "PERUBAHAN FILE KONFIGURASI SISTEM"
+    } else if unknown_exec || decision == "unknown-executable" || decision == "unverified" {
+        "FILE PERLU REVIEW"
+    } else if sev.eq_ignore_ascii_case("INFO") || decision == "no-indicator" {
+        "TANPA INDIKASI MALWARE"
+    } else {
+        "INDIKASI MALWARE"
+    }
+}
+
+pub fn format_alert_message_with_mode(payload: &Value) -> (String, bool) {
     if let Some(m) = payload.get("message").and_then(|v| v.as_str()) {
         if !m.trim().is_empty() {
-            return m.to_string();
+            return (m.to_string(), false);
         }
     }
     if payload.get("agent_id").is_none() {
         if let Some(err) = payload.get("error").and_then(|v| v.as_str()) {
             if !err.trim().is_empty() {
-                return format!("ALERT SISTEM SOAR: {}", err.trim());
+                return (
+                    format!("<b>ALERT SISTEM SOAR</b>\n\n{}", escape_html(err.trim())),
+                    true,
+                );
             }
         }
     }
@@ -200,36 +298,159 @@ pub fn format_alert_message(payload: &Value) -> String {
         .filter(|s| !s.is_empty())
         .or_else(|| payload.get("agent_id").and_then(|v| v.as_str()))
         .unwrap_or("unknown");
-    let ai = payload
+    let ai_raw = payload
         .get("ai_response")
         .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
         .unwrap_or("-");
-    let reason = payload
+    let ai = truncate_chars(ai_raw, 1500);
+    let reason_raw = payload
         .get("policy_reason")
         .or_else(|| payload.get("decision_reason"))
         .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
         .unwrap_or("-");
+    let reason = truncate_chars(reason_raw, 300);
+    let llm_err = payload
+        .get("llm_error")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
 
     if payload.get("url").is_some_and(|v| v.as_str().is_some_and(|s| !s.is_empty()))
         && payload.get("hash").is_none_or(|v| v.is_null())
     {
-        let url = payload.get("url").and_then(|v| v.as_str()).unwrap_or("-");
+        let url = truncate_chars(payload.get("url").and_then(|v| v.as_str()).unwrap_or("-"), 400);
         let gsb = payload.get("gsb_text").and_then(|v| v.as_str()).unwrap_or("-");
         let us = payload.get("us_text").and_then(|v| v.as_str()).unwrap_or("-");
-        return format!(
-            "ALERT PHISHING - {sev}\nAgent: {agent}\nURL: {url}\nGSB: {gsb} | URLScan: {us}\nAlasan keputusan: {reason}\nAnalisis AI: {ai}"
-        );
+        let srcip = payload
+            .get("srcip")
+            .and_then(|v| v.as_str())
+            .filter(|s| !s.is_empty() && *s != "0.0.0.0");
+        let auto_block = payload
+            .get("auto_block")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+        let header = if auto_block {
+            format!("<b>{} - PHISHING DIBLOKIR OTOMATIS</b>", escape_html(sev))
+        } else {
+            format!("<b>{} - ALERT PHISHING</b>", escape_html(sev))
+        };
+
+        let mut meta = vec![
+            format!("<b>Agent:</b> {}", escape_html(agent)),
+            format!("<b>Status:</b> {}", escape_html(status_label_for_payload(payload))),
+            format!("<b>URL:</b> <code>{}</code>", escape_html(&url)),
+        ];
+        if let Some(ip) = srcip {
+            meta.push(format!("<b>IP Sumber:</b> <code>{}</code>", escape_html(ip)));
+        }
+        meta.push(format!(
+            "<b>GSB:</b> {} | <b>URLScan:</b> {}",
+            escape_html(gsb),
+            escape_html(us)
+        ));
+
+        let mut sections = vec![header, meta.join("\n")];
+        let mut decision_block = format!("<b>Keputusan:</b> {}", escape_html(&reason));
+        if payload.get("degraded").and_then(|v| v.as_bool()) == Some(true) {
+            if let Some(dr) = payload.get("degraded_reason").and_then(|v| v.as_str()).filter(|s| !s.is_empty()) {
+                decision_block.push_str(&format!("\n<b>Peringatan:</b> {}", escape_html(dr)));
+            }
+        }
+        sections.push(decision_block);
+        sections.push(format!("<b>Analisis AI:</b>\n{}", escape_html(&ai)));
+        if let Some(err) = llm_err {
+            sections.push(format!("<b>Error AI:</b> {}", escape_html(&truncate_chars(err, 240))));
+        }
+        return (sections.join("\n\n"), true);
     }
 
-    let file = payload.get("filename").and_then(|v| v.as_str()).unwrap_or("-");
-    let path = payload.get("filepath").and_then(|v| v.as_str()).unwrap_or("-");
+    let title = malware_title_for_payload(payload);
+    let header = format!("<b>{} - {}</b>", escape_html(sev), escape_html(title));
+
+    let file = truncate_chars(
+        payload.get("filename").and_then(|v| v.as_str()).unwrap_or("-"),
+        180,
+    );
+    let path = truncate_chars(
+        payload.get("filepath").and_then(|v| v.as_str()).unwrap_or("-"),
+        360,
+    );
     let det = payload
         .get("detection_ratio")
         .and_then(|v| v.as_str())
         .unwrap_or("-");
-    format!(
-        "ALERT MALWARE - {sev}\nAgent: {agent}\nFile: {file}\nPath: {path}\nDeteksi: {det}\nAlasan keputusan: {reason}\nAnalisis AI: {ai}"
-    )
+    let vt_label = payload
+        .get("vt_threat_label")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let det_display = match vt_label {
+        Some(lbl) => format!("{det} ({lbl})"),
+        None => det.to_string(),
+    };
+
+    let mut meta = vec![
+        format!("<b>Agent:</b> {}", escape_html(agent)),
+        format!("<b>Status:</b> {}", escape_html(status_label_for_payload(payload))),
+        format!("<b>File:</b> <code>{}</code>", escape_html(&file)),
+        format!("<b>Path:</b> <code>{}</code>", escape_html(&path)),
+    ];
+
+    if let Some(chain) = payload.get("chain").filter(|v| v.is_object()) {
+        if let Some(cmd) = chain
+            .get("commandLine")
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            meta.push(format!(
+                "<b>Command:</b> <code>{}</code>",
+                escape_html(&truncate_chars(cmd, 240))
+            ));
+        }
+    }
+
+    let hash_clean = payload
+        .get("hash")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    if let Some(h) = hash_clean {
+        meta.push(format!("<b>Hash:</b> <code>{}</code>", escape_html(h)));
+    }
+    meta.push(format!("<b>Deteksi:</b> {}", escape_html(&det_display)));
+
+    let mut sections = vec![
+        header,
+        meta.join("\n"),
+        format!("<b>Keputusan:</b> {}", escape_html(&reason)),
+        format!("<b>Analisis AI:</b>\n{}", escape_html(&ai)),
+    ];
+
+    let is_sys = payload
+        .get("is_system_file")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    if !is_sys {
+        if let Some(h) = hash_clean.filter(|h| h.len() == 64 && h.chars().all(|c| c.is_ascii_hexdigit())) {
+            sections.push(format!(
+                "<a href=\"https://www.virustotal.com/gui/file/{h}\">Lihat di VirusTotal</a>"
+            ));
+        }
+    }
+    if let Some(err) = llm_err {
+        sections.push(format!("<b>Error AI:</b> {}", escape_html(&truncate_chars(err, 240))));
+    }
+
+    (sections.join("\n\n"), true)
+}
+
+pub fn format_alert_message(payload: &Value) -> String {
+    format_alert_message_with_mode(payload).0
 }
 
 #[async_trait::async_trait]
@@ -354,15 +575,17 @@ impl NodeExecutor for SoarTelegramNode {
                 )
             }
             "send_info" => {
-                let text = format_alert_message(&msg.payload);
-                (
-                    "sendMessage",
-                    json!({
-                        "chat_id": default_chat_id,
-                        "text": text,
-                        "disable_notification": true,
-                    }),
-                )
+                let (text, is_html) = format_alert_message_with_mode(&msg.payload);
+                let mut body = json!({
+                    "chat_id": default_chat_id,
+                    "text": text,
+                    "disable_notification": true,
+                    "disable_web_page_preview": true,
+                });
+                if is_html {
+                    body["parse_mode"] = json!("HTML");
+                }
+                ("sendMessage", body)
             }
             "send_escalation" => {
                 let text = msg
@@ -381,7 +604,7 @@ impl NodeExecutor for SoarTelegramNode {
                 )
             }
             _ => {
-                let text = format_alert_message(&msg.payload);
+                let (text, is_html) = format_alert_message_with_mode(&msg.payload);
                 let silent = msg
                     .payload
                     .get("silent")
@@ -391,7 +614,11 @@ impl NodeExecutor for SoarTelegramNode {
                     "chat_id": default_chat_id,
                     "text": text,
                     "disable_notification": silent,
+                    "disable_web_page_preview": true,
                 });
+                if is_html {
+                    body["parse_mode"] = json!("HTML");
+                }
                 if let Some(kb) = build_inline_keyboard(&msg.payload) {
                     body["reply_markup"] = kb;
                 }
@@ -752,5 +979,68 @@ mod tests {
             .as_str()
             .unwrap();
         assert!(dup_txt.contains("sudah diproses sebelumnya"));
+    }
+
+    #[tokio::test]
+    async fn format_alert_uses_structured_html_and_escapes_special_chars() {
+        let node = SoarTelegramNode {
+            name: "tg".into(),
+            operation: "send_alert".into(),
+            bot_token: "dummy".into(),
+            chat_id: "123".into(),
+            alert_log_url: String::new(),
+            dry_run: true,
+        };
+        let hash = "a".repeat(64);
+        let msg = FlowMessage::new(
+            Uuid::now_v7(),
+            "output",
+            json!({
+                "severity": "INFO",
+                "severityLabel": "INFO",
+                "decision": "no-indicator",
+                "agent_name": "nixbox",
+                "filename": "file_<test>&1.bin",
+                "filepath": "/home/ravi/Downloads/file_<test>&1.bin",
+                "hash": hash,
+                "detection_ratio": "0/0",
+                "policy_reason": "tanpa indikator malware: dicatat untuk observasi",
+                "ai_response": "Berkas tidak menunjukkan indikasi berbahaya.",
+            }),
+            Uuid::now_v7(),
+        );
+        let out = node.process(msg).await.unwrap();
+        let payload = &out[0].payload["telegram_result"]["payload"];
+        assert_eq!(payload["parse_mode"], "HTML");
+        assert_eq!(payload["disable_web_page_preview"], true);
+        let txt = payload["text"].as_str().unwrap();
+        assert!(txt.starts_with("<b>INFO - TANPA INDIKASI MALWARE</b>\n\n"));
+        assert!(txt.contains("<b>Agent:</b> nixbox\n<b>Status:</b> Observasi\n"));
+        assert!(txt.contains("<code>file_&lt;test&gt;&amp;1.bin</code>"));
+        assert!(txt.contains("<b>Keputusan:</b> tanpa indikator malware"));
+        assert!(txt.contains("<b>Analisis AI:</b>\nBerkas tidak menunjukkan indikasi berbahaya."));
+        assert!(txt.contains("https://www.virustotal.com/gui/file/"));
+    }
+
+    #[tokio::test]
+    async fn custom_message_keeps_plain_text_mode() {
+        let node = SoarTelegramNode {
+            name: "tg".into(),
+            operation: "send_info".into(),
+            bot_token: "dummy".into(),
+            chat_id: "123".into(),
+            alert_log_url: String::new(),
+            dry_run: true,
+        };
+        let msg = FlowMessage::new(
+            Uuid::now_v7(),
+            "output",
+            json!({ "message": "Pesan custom <tanpa> html" }),
+            Uuid::now_v7(),
+        );
+        let out = node.process(msg).await.unwrap();
+        let payload = &out[0].payload["telegram_result"]["payload"];
+        assert!(payload.get("parse_mode").is_none());
+        assert_eq!(payload["text"], "Pesan custom <tanpa> html");
     }
 }
