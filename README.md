@@ -1,368 +1,267 @@
-<h1 align="center">z8run</h1>
+<div align="center">
 
-<h3 align="center">Open-Source Visual Flow Engine</h3>
+<img src="frontend/public/str8-logo-dark.png" alt="str8-flow - Native Rust SOAR Workflow Engine" width="320" />
 
-<p align="center">
-  Build, connect, and automate anything - visually.<br/>
-  Self-hosted alternative to <b>n8n</b> and <b>Node-RED</b>, built with Rust + React.
-</p>
+# str8-flow
 
-<p align="center">
-  <a href="https://github.com/z8run/z8run/actions/workflows/ci.yml"><img src="https://github.com/z8run/z8run/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
-  <a href="https://github.com/z8run/z8run/releases"><img src="https://img.shields.io/github/v/release/z8run/z8run?style=flat-square&color=06B6D4" alt="Release" /></a>
-  <a href="https://github.com/z8run/z8run/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0%20%2F%20MIT-blue?style=flat-square" alt="License" /></a>
-  <a href="https://github.com/z8run/z8run/stargazers"><img src="https://img.shields.io/github/stars/z8run/z8run?style=flat-square" alt="Stars" /></a>
-  <a href="https://crates.io/crates/z8run"><img src="https://img.shields.io/crates/v/z8run?style=flat-square&color=e6522c" alt="Crates.io" /></a>
-  <a href="https://github.com/z8run/z8run/pkgs/container/z8run-api"><img src="https://img.shields.io/badge/ghcr.io-z8run--api-2496ED?style=flat-square&logo=docker" alt="Docker" /></a>
-</p>
+**Native Rust Visual SOAR Workflow Orchestrator for [str8](https://github.com/str8sec/str8) (`Axum` + `Tokio` + `SQLite WAL` + `React Flow`), n8n Webhook Compatibility, and WASM Plugin Sandbox**
 
-<p align="center">
-  <a href="https://app.z8run.org">Live Demo</a> &bull;
-  <a href="https://z8run.org">Website</a> &bull;
-  <a href="https://github.com/z8run/z8run/discussions">Community</a> &bull;
-  <a href="#quick-start">Quick Start</a>
-</p>
+[![Status](https://img.shields.io/badge/status-active-success)](#)
+[![Platform](https://img.shields.io/badge/str8-SOAR_Orchestrator-006BB4)](https://github.com/str8sec/str8)
+[![CI](https://github.com/str8sec/str8-flow/actions/workflows/ci.yml/badge.svg)](https://github.com/str8sec/str8-flow/actions/workflows/ci.yml)
+[![Rust](https://img.shields.io/badge/Rust-1.91%2B-000000?logo=rust&logoColor=white)](Cargo.toml)
+[![Nodes](https://img.shields.io/badge/built--in_nodes-45_(6_Native_SOAR)-017D73)](#native-soar-nodes)
+[![Frontend](https://img.shields.io/badge/React_19-React_Flow-006BB4?logo=react&logoColor=white)](frontend/)
+[![Docker](https://img.shields.io/badge/Docker-Multi--Stage-2496ED?logo=docker&logoColor=white)](Dockerfile)
+[![License](https://img.shields.io/badge/license-Apache--2.0%20%2F%20MIT-017D73)](LICENSE)
+[![Upstream](https://img.shields.io/badge/forked_from-z8run-343741)](https://github.com/z8run/z8run)
 
-<p align="center">
-  <img src="assets/demo.gif" alt="z8run flow editor demo" width="800" />
-</p>
+Sub-millisecond topological DAG execution, 6 native SOAR security nodes, multi-source threat intelligence consensus, AI triage, and interactive Telegram Human-in-the-Loop governance in `5.49 MiB` idle RAM.
+
+</div>
+
+str8-flow is the native Rust SOAR workflow orchestration engine for the **[str8 (Security Threat Response)](https://github.com/str8sec/str8)** platform (hardened fork of [z8run](https://github.com/z8run/z8run)).
+
+It replaces heavy Node.js workflow runners (`~370 MB` RSS in `n8n`) with a compiled Rust/Tokio backend and embedded React Flow visual editor, while preserving drop-in webhook compatibility for existing str8 detection, phishing, proactive threat-hunting, and HITL callback playbooks.
 
 ---
 
-## Why z8run?
+## str8-flow capabilities
 
-> Most workflow tools are either slow (Node.js), locked-in (SaaS), or hard to extend. z8run is none of those.
+A concise summary of the execution, security, and SOAR orchestration capabilities built into str8-flow.
 
-z8run is an open-source visual flow engine built from the ground up in **Rust** for performance, safety, and extensibility. Inspired by tools like Node-RED and n8n, z8run is designed for developers who need real-time automation with a modern stack.
+**Native Rust DAG execution & strict multi-port routing**
 
-**Key principles:**
+Workflows compile into topological execution plans powered by `Tokio` and `Axum 0.8`. Branching nodes (`soar-alert-extract`, `soar-intel-cache`, `soar-confidence-matrix`, `if-else`, `switch`) route payloads strictly by named port without leaking suppressed or dead-branch messages along fallback edges.
 
-- **Fast** - Rust + Tokio async runtime, compiled to native code
-- **Visual** - Drag-and-drop node editor with real-time WebSocket sync
-- **Extensible** - WebAssembly plugin sandbox (write plugins in any language that compiles to WASM)
-- **Lightweight** - Single binary, embedded SQLite, zero external dependencies to get started
-- **Secure** - AES-256-GCM credential vault, JWT auth, sandboxed plugin execution
+**6 native SOAR security nodes**
 
-## Comparison
+Purpose-built Rust executors eliminate fragile JavaScript Code nodes in security playbooks: alert extraction and noise deduplication, multi-source TI enrichment with cache ops, weighted confidence scoring, dynamic multi-provider LLM triage, HTML Telegram HITL keyboards, and `fleet-monitor` Active Response dispatch.
 
-| Feature | z8run | Node-RED | n8n |
-|---|:---:|:---:|:---:|
-| Language | Rust | Node.js | Node.js |
-| Visual editor | Yes | Yes | Yes |
-| Self-hosted | Yes | Yes | Yes |
-| WASM plugins | Yes | No | No |
-| AI nodes (LLM, embeddings, agents) | 12 built-in | Community | Limited |
-| Credential vault (AES-256-GCM) | Built-in | Separate | Built-in |
-| Single binary deploy | Yes | No | No |
-| Open source | Apache-2.0 / MIT | Apache-2.0 | Sustainable Use |
+**n8n-compatible webhook ingestion & secret auth**
 
-## Quick Start
+Maintains `POST /webhook/{slug}` routes alongside `/hook/{flow_id}/{*path}` so existing `fleet-monitor`, endpoint agents, and `tg-callback-poller.py` cut over cleanly without rewriting upstream integrations. Supports optional constant-time header validation (`X-SOAR-Webhook-Secret`) against `SOAR_WEBHOOK_SECRET`.
 
-### Standalone binary (Windows, macOS, Linux)
+**Multi-source threat intelligence & differential cache**
 
-One file with the editor built in: no Docker, Node.js or database server
-needed. Download it from [Releases](https://github.com/z8run/z8run/releases):
+`soar-intel-cache` evaluates hashes and phishing URLs natively against VirusTotal, MalwareBazaar, AlienVault OTX, local `misp-index`, Google Safe Browsing, and URLScan.io, enforcing differential TTL caching in SQLite (`7d` malicious, `24h` clean, `6h` unknown) and `fleet-monitor` verdict synchronization.
 
-| Platform | File |
-|---|---|
-| Windows x86_64 | `z8run-windows-x86_64.zip` (contains `z8run.exe`) |
-| macOS Apple Silicon | `z8run-macos-arm64` |
-| Linux x86_64 | `z8run-linux-x86_64` |
+**Dynamic AI triage & HTML Telegram HITL**
 
-Each file has a `.sha256` next to it to verify the download.
+`soar-ai-triage` reads active primary/fallback LLM providers and thresholds dynamically from `fleet-monitor` runtime configuration (`Google Gemini`, `OpenAI GPT`, `Anthropic Claude`, `Pollinations`, `Experiential Labs`), while `soar-telegram-hitl` renders structured HTML Telegram alerts with inline approval keyboards.
 
-Start it by double-clicking it, or from a terminal:
+**SQLite WAL persistence, cron scheduler & retention**
 
-```bash
-./z8run                       # Windows: z8run.exe
-```
+Stores flows, executions, and node states in SQLite WAL (or PostgreSQL) with automatic execution pruning via `Z8_EXECUTIONS_RETENTION_DAYS`, paired with a built-in cron scheduler supporting Indonesian timezones (`GENERIC_TIMEZONE=Asia/Makassar`, `Asia/Jakarta`, `Asia/Jayapura`).
 
-It opens the editor at `http://localhost:7700` in your browser; create an
-account with **Create one** on the sign-in page. Started this way, z8run:
+**WASM plugin sandbox & encrypted credential vault**
 
-- listens on `127.0.0.1` only, so other machines on your network can't reach it;
-- stores everything (SQLite database, keys, plugins) in your user folder:
-  `%APPDATA%\z8run` on Windows, `~/Library/Application Support/z8run` on
-  macOS, `~/.local/share/z8run` on Linux;
-- if it is already running, just opens the browser again.
+Custom plugins execute inside an isolated `wasmtime` sandbox with strict CPU fuel, wall-clock timeout, and memory ceilings (no ungranted network, filesystem, or clock access). Secrets are encrypted at rest with AES-256-GCM.
 
-To use PostgreSQL, another SQLite file or another port, run the setup once:
+---
 
-```bash
-z8run init
-```
+## Visual Editor (WUI)
 
-It asks, checks that the database works, and saves the answers for later
-starts (`--db-url`, `--port` and `--force` skip the questions).
+The embedded str8-flow Web UI follows the same light-mode OpenSearch UI (`OUI`) design system as the main str8 console, providing live WebSocket node state updates, playbook import/export, credential management, and per-node inspection.
 
-> **The binaries are not code-signed yet**, so the first start shows a warning:
-> - **Windows:** SmartScreen says "Windows protected your PC". Click
->   **More info → Run anyway**.
-> - **macOS:** right-click the file → **Open**, then **Open** again. Or, from a
->   terminal: `xattr -d com.apple.quarantine z8run-macos-arm64 && chmod +x z8run-macos-arm64`.
-> - **Linux:** `chmod +x z8run-linux-x86_64`.
->
-> Compare the `.sha256` before bypassing the warning.
+**SOAR Workflows directory**
 
-Back up the data folder, in particular `secrets/vault.key`: without it, the
-credentials stored in the vault can't be decrypted.
+![str8-flow Workflows](assets/str8-flow-workflows.png)
 
-### From Source
+**Visual DAG editor & Confidence Matrix configuration (`Deteksi Malware`)**
 
-**Requirements:** [Rust](https://rustup.rs/) 1.91+, Node.js 22+ and `npm` (for frontend)
+![str8-flow Visual DAG Editor](assets/str8-flow-editor.png)
 
-```bash
-git clone https://github.com/z8run/z8run.git
-cd z8run
-npm --prefix frontend ci && npm --prefix frontend run build
-cargo build --release --features embed-ui
-./target/release/z8run        # desktop mode, as above
-```
+---
 
-Without `--features embed-ui` the binary serves only the API, and the editor
-runs from the Vite dev server (`npm --prefix frontend run dev`, port 5173),
-which proxies to the API on port 7700.
+## Native SOAR Nodes
 
-### With Docker
+Six native Rust node types in [`crates/z8run-core/src/nodes/`](crates/z8run-core/src/nodes/) implement the end-to-end str8 alert pipeline:
 
-```bash
-git clone https://github.com/z8run/z8run.git
-cd z8run
-cp .env.example .env          # set Z8_JWT_SECRET and POSTGRES_PASSWORD
-docker compose up -d
-```
+| Node Type | Source Module | Outputs | Responsibility |
+|---|---|---|---|
+| **`soar-alert-extract`** | `soar_extract.rs` | `malware`, `chain`, `phishing`, `duplicate`, `output` | Normalizes FIM malware alerts, Sysmon `process_chain.rs` (`110001-110099`), phishing URLs, and suppresses temporary browser artifacts (`*.part`, `*.crdownload`) and 5-minute duplicates. |
+| **`soar-intel-cache`** | `soar_cache.rs` | `hit`, `miss`, `output`, `empty` | Checks/stores local & `fleet-monitor` differential-TTL verdict cache and executes live OSINT queries (VirusTotal, MalwareBazaar, OTX, MISP, Google Safe Browsing, URLScan.io). |
+| **`soar-confidence-matrix`** | `soar_confidence.rs` | `auto_ar`, `hitl`, `observe` | Evaluates multi-source consensus thresholds synced from `fleet-monitor` runtime policy to route between Autonomous Active Response, HITL Review, or silent Observation. |
+| **`soar-ai-triage`** | `soar_ai.rs` | `output` | Fetches active primary/fallback LLM provider config from `fleet-monitor`, builds compact forensic prompts with MITRE ATT&CK hints, and fails over automatically on provider error. |
+| **`soar-telegram-hitl`** | `soar_telegram.rs` | `output` | Formats escaped HTML Telegram notifications, renders inline approval buttons (`Isolasi File` / `Blokir Domain` / `Abaikan`), parses callback queries, and enforces HITL escalation SLA. |
+| **`soar-fleet-action`** | `soar_fleet.rs` | `output`, `empty`, `error` | Sends telemetry to `/webhook-log`, dispatches containment commands (`quarantine`, `sinkhole`) via `/api/commands`, and registers/resolves pending HITL decisions in `fleet-monitor`. |
 
-Pre-built images are available on [GHCR](https://github.com/z8run/z8run/pkgs/container/z8run-api):
+## Built-in Nodes (45 Total)
 
-```bash
-docker pull ghcr.io/z8run/z8run-api:latest
-docker pull ghcr.io/z8run/z8run-nginx:latest
-```
+Alongside the 6 SOAR nodes above, str8-flow includes all 39 core workflow nodes (authoritative registry in [`crates/z8run-core/src/nodes/mod.rs`](crates/z8run-core/src/nodes/mod.rs)):
 
-The server starts on `http://localhost:7700`.
+| Category | Count | Nodes |
+|---|---|---|
+| **Security & SOAR** | 7 | `soar-alert-extract`, `soar-intel-cache`, `soar-confidence-matrix`, `soar-ai-triage`, `soar-telegram-hitl`, `soar-fleet-action`, Sanitize |
+| **Input / Trigger** | 5 | HTTP In, Timer, Webhook (HMAC-SHA256 validation), Webhook Trigger, Cron Trigger |
+| **Process** | 4 | Function, JSON Transform, HTTP Request (egress-guarded), Filter |
+| **Output** | 2 | Debug, HTTP Response |
+| **Logic & Control Flow** | 4 | Switch, Delay, If/Else, Loop |
+| **Data & Engineering** | 6 | Database (PostgreSQL, MySQL, SQLite), MQTT (TLS), CSV, Aggregator, Batch, Mapper |
+| **AI & Agents** | 12 | LLM, Embeddings, Classifier, Prompt Template, Text Splitter, Structured Output, Summarizer, Vector Store, AI Agent, Image Gen, STT, TTS |
+| **Communication & CRM** | 5 | Twilio (SMS/Call/Lookup), WhatsApp, Conversation Memory, CRM (HubSpot/Salesforce), Human Handoff |
 
-> **TLS / production deployment:** the bundled Nginx config (`deploy/nginx.conf`)
-> listens on plain HTTP (port 80) and assumes TLS is terminated **upstream**
-> (Cloudflare, a load balancer, or an ingress). It ships a baseline
-> Content-Security-Policy (tune it per deployment) and a **commented-out**
-> `Strict-Transport-Security` (HSTS) header — enable HSTS only once TLS is
-> served end-to-end. To terminate TLS in Nginx itself, add a `443 ssl` server
-> block with your certs and redirect `80 -> 443`; see the header comments in
-> `deploy/nginx.conf`.
-
-### Test the API
-
-```bash
-# Health check
-curl http://localhost:7700/api/v1/health
-
-# Create a flow
-curl -X POST http://localhost:7700/api/v1/flows \
-  -H "Content-Type: application/json" \
-  -d '{"name": "My First Flow"}'
-
-# List all flows
-curl http://localhost:7700/api/v1/flows
-```
+---
 
 ## Architecture
 
-z8run is organized as a Rust workspace with focused crates:
-
-```
-z8run/
+```text
+str8-flow/
+├── Cargo.toml                  # Rust workspace root (edition 2021, MSRV 1.91)
+├── Dockerfile                  # Multi-stage build (frontend build + Rust release with embed-ui)
+├── Makefile                    # fmt, clippy, build, test, frontend-check, ci helpers
+├── .env.example                # Runtime, rate-limit, egress, SQLite, and WASM sandbox settings
 ├── crates/
-│   ├── z8run-core       # Flow engine, DAG validation, scheduler, 39 built-in nodes
-│   ├── z8run-storage    # SQLite / PostgreSQL persistence layer
-│   ├── z8run-runtime    # WASM plugin sandbox (wasmtime)
-│   └── z8run-api        # REST + WebSocket server (Axum)
+│   ├── z8run-core/             # DAG validator, topological scheduler, strict port router, 45 built-in nodes
+│   ├── z8run-storage/          # SQLite WAL / PostgreSQL repository, execution retention & migrations
+│   ├── z8run-runtime/          # WebAssembly plugin sandbox (wasmtime 48)
+│   └── z8run-api/              # Axum 0.8 REST + /webhook/{slug} compat + cron scheduler + WebSocket /ws/engine
 ├── bins/
-│   └── z8run-cli        # z8run binary (serves the editor with --features embed-ui)
-├── frontend/            # React + TypeScript visual editor
-│   ├── src/features/    # Editor canvas, node palette, config panel
-│   ├── src/stores/      # Zustand state management
-│   └── src/lib/         # Node definitions, utilities
-└── Cargo.toml           # Workspace root
+│   └── z8run-cli/              # Standalone CLI binary (init, serve, migrate, plugin, validate, embed-ui)
+├── frontend/                   # React 19 + TypeScript + Vite 6 + React Flow 12 + Tailwind OUI editor
+└── assets/                     # Editor screenshots and visual assets
 ```
 
-### How it works
+### Runtime Execution Flow
 
-1. **Flows** are directed acyclic graphs (DAGs) of nodes connected by typed ports
-2. **Nodes** process messages and pass them to connected outputs
-3. **The scheduler** compiles flows into parallel execution plans using topological ordering
-4. **Plugins** run inside a WebAssembly sandbox with no network, filesystem or clock access, and with per-call CPU, time and memory limits
-5. **The editor** receives execution events live over a WebSocket (JSON), only for the flows its user owns
-
-## CLI
-
-```bash
-z8run                                  # Desktop mode: 127.0.0.1, per-user data folder, opens the browser
-z8run init                             # Choose the database (SQLite/PostgreSQL) and port
-z8run serve                            # Server mode: 0.0.0.0, ./data (Docker, services)
-z8run serve -p 8080                    # Custom port
-z8run migrate                          # Run database migrations
-z8run plugin list                      # List installed plugins
-z8run plugin install ./csv-parser.wasm # Install a plugin from .wasm file
-z8run plugin install ./json-transform/ # Install from directory with manifest.toml
-z8run plugin remove csv-parser         # Uninstall a plugin by name
-z8run plugin scan                      # Scan plugin directory
-z8run validate flow.json               # Validate a flow file
-z8run info                             # Show system information
-```
-
-### Plugins
-
-Plugins are WebAssembly modules that become nodes in the editor, under
-**Plugins** in the node palette. Install one with `z8run plugin install` and
-restart z8run to load it.
-
-A plugin exports `memory`, `z8_alloc(size) -> ptr` and
-`z8_process(ptr, len) -> ptr`. `z8_process` receives the message payload as
-JSON and returns a pointer to a 4-byte little-endian length followed by a JSON
-array of outputs, e.g. `[{"port": "output", "payload": {...}}]`. Optional
-exports: `z8_configure(ptr, len) -> i32` (receives the node config),
-`z8_validate() -> i32` and `z8_dealloc(ptr, len)`.
-
-A bare `.wasm` file gets one `input` and one `output` port. For named ports or
-editable settings, install a directory with a `manifest.toml`:
-
-```toml
-name = "row-scorer"            # node type: lowercase letters, digits, - and _
-version = "1.0.0"
-description = "Scores rows"
-author = "you"
-category = "transform"
-wasm_file = "row_scorer.wasm"  # inside the plugin directory
-inputs = [{ name = "rows", type = "array", required = true }]
-outputs = [{ name = "scored", type = "array" }]
-
-[config]                       # default settings, editable in the editor
-threshold = 5
-```
-
-Only `manifest.toml` and the module are copied on install. Names of built-in
-nodes (e.g. `http-request`) are refused. Each call runs under
-`Z8_PLUGIN_FUEL`, `Z8_PLUGIN_TIMEOUT_MS` and `Z8_PLUGIN_MAX_MEMORY_MB`; a
-manifest can lower its memory limit (`[capabilities] memory_limit_mb`) but not
-raise it.
-
-### Environment Variables
-
-| Variable | Default | Description |
-|---|---|---|
-| `Z8_PORT` | `7700` | HTTP/WebSocket port |
-| `Z8_BIND` | `0.0.0.0` (`127.0.0.1` in desktop mode) | Bind address |
-| `Z8_DATA_DIR` | `./data` (per-user folder in desktop mode and `init`) | Data directory (database, keys, plugins, `z8run.env` from `init`) |
-| `Z8_DB_URL` | SQLite auto | Database URL (`sqlite://` or `postgres://`) |
-| `Z8_LOG_LEVEL` | `info` | Log level (trace, debug, info, warn, error) |
-| `Z8_JWT_SECRET` | - | JWT signing secret. **Required** for PostgreSQL/MySQL; with SQLite, generated once and kept in `<data dir>/secrets/jwt.key`. Generate with `openssl rand -base64 32` |
-| `Z8_VAULT_SECRET` | - | Encryption key for the credential vault. Falls back to `Z8_JWT_SECRET` when that is set, else generated once in `<data dir>/secrets/vault.key` |
-| `Z8_NO_BROWSER` | - | Set to `1` so desktop mode doesn't open the browser |
-| `POSTGRES_PASSWORD` | - | Password for the PostgreSQL user (Docker deployment) |
-
-Precedence: real environment variables, then `.env` in the working directory,
-then `<data dir>/z8run.env` written by `z8run init`. See
-[`.env.example`](.env.example) for the rest: rate limits and proxy trust,
-outbound (egress) policy for flows, database node limits and webhook limits.
-
-## API
-
-### REST Endpoints
-
-| Method | Path | Description |
-|---|---|---|
-| `GET` | `/api/v1/health` | Health check |
-| `GET` | `/api/v1/info` | Server information |
-| `GET` | `/api/v1/flows` | List all flows |
-| `POST` | `/api/v1/flows` | Create a new flow |
-| `GET` | `/api/v1/flows/{id}` | Get flow by ID |
-| `DELETE` | `/api/v1/flows/{id}` | Delete a flow |
-| `POST` | `/api/v1/flows/{id}/start` | Start flow execution |
-| `POST` | `/api/v1/flows/{id}/stop` | Stop flow execution |
-
-### WebSocket
-
-Connect to `ws://localhost:7700/ws/engine` to receive execution events as JSON messages (`flow_started`, `node_completed`, `flow_stopped`, ...). The connection is authenticated with the session cookie, and each user only receives events for their own flows.
-
-## Built-in Nodes
-
-z8run ships with 39 built-in nodes (the authoritative list is the `register_node_type(...)` calls in `crates/z8run-core/src/nodes/mod.rs`):
-
-| Category | Nodes |
-|---|---|
-| **Input / Trigger** | HTTP In, Timer, Webhook (HMAC-SHA256 signature validation), Webhook Trigger, Cron Trigger |
-| **Process** | Function, JSON Transform (parse/stringify/extract), HTTP Request (outbound), Filter |
-| **Output** | Debug, HTTP Response |
-| **Logic** | Switch (multi-rule routing), Delay |
-| **Control flow** | If/Else, Loop |
-| **Data** | Database (PostgreSQL, MySQL, SQLite), MQTT (publish/subscribe) |
-| **Data engineering** | CSV, Aggregator, Batch |
-| **Data shaping** | Mapper |
-| **Security** | Sanitize |
-| **AI** | LLM, Embeddings, Classifier, Prompt Template, Text Splitter, Vector Store, Structured Output, Summarizer, AI Agent, Image Gen, STT, TTS |
-| **Integration** | Twilio (SMS/Call/Lookup), WhatsApp, CRM (HubSpot/Salesforce), Conversation Memory, Human Handoff |
-
-## Roadmap
-
-- [x] Core engine with DAG validation and topological scheduling
-- [x] REST API (Axum 0.8)
-- [x] SQLite / PostgreSQL persistence
-- [x] Visual node editor (React Flow + Zustand + Tailwind)
-- [x] 39 built-in nodes (HTTP In/Out/Request, Debug, Function, Switch, Filter, Delay, Timer, Webhook, JSON Transform, Database, MQTT, CSV, Aggregator, Batch, Mapper, Sanitize, If/Else, Loop, triggers + 12 AI nodes)
-- [x] Real-time WebSocket execution events
-- [x] Namespaced hook routes (`/hook/{flow_id}/{path}`)
-- [x] Smart config UI (dropdowns, password fields, code editors)
-- [x] Multi-database support (PostgreSQL, MySQL, SQLite)
-- [x] Flow management UI (list, create, delete from browser)
-- [x] Deploy & test from UI (save, deploy, stop buttons)
-- [x] Authentication & multi-user (JWT + argon2)
-- [x] Credential vault (AES-256-GCM encrypted connections)
-- [x] Flow import/export (JSON)
-- [x] WASM plugin execution (wasmtime sandbox with capabilities)
-- [x] MQTT node (publish/subscribe with TLS)
-- [x] AI suite: LLM, Embeddings, Classifier, Prompt Template, Text Splitter, Vector Store, Structured Output, Summarizer, AI Agent, Image Gen
-- [x] Docker deployment (multi-stage build, GHCR registry)
-- [x] CI/CD pipeline (GitHub Actions: build, test, deploy, release)
-- [x] Domain setup with Cloudflare (landing + app subdomains)
-- [x] Plugin install/remove CLI (`z8run plugin install`, `z8run plugin remove`)
-- [x] Standalone binary with embedded editor, including Windows (`--features embed-ui`, desktop mode, `z8run init`)
-- [ ] Undo/redo in the flow editor
-- [ ] Flow duplication
-- [ ] Node search/filter in the palette
-- [ ] Rate limiting on the API
-- [ ] Integration tests
-- [ ] MySQL storage adapter
-- [ ] Plugin marketplace
-- [ ] Helm chart for Kubernetes
-
-## Contributing
-
-z8run is in early development. Contributions, ideas, and feedback are welcome!
-
-1. Fork the repository
-2. Create your feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit your changes (`git commit -m 'Add amazing feature'`)
-4. Push to the branch (`git push origin feature/amazing-feature`)
-5. Open a Pull Request
-
-## Security
-
-If you discover a security vulnerability, please email **security@z8run.org** instead of opening a public issue. We take security seriously and will respond promptly.
-
-## License
-
-z8run is dual-licensed under [Apache 2.0](LICENSE-APACHE) and [MIT](LICENSE-MIT). You may choose either license.
-
-## Support
-
-- Website: [z8run.org](https://z8run.org)
-- Email: [hello@z8run.org](mailto:hello@z8run.org)
-- GitHub Issues: [z8run/z8run/issues](https://github.com/z8run/z8run/issues)
-- Sponsor: [GitHub Sponsors](https://github.com/sponsors/z8run)
+1. **Webhook / Cron Ingestion**: Incoming alerts hit `POST /webhook/{slug}` (verified via `SOAR_WEBHOOK_SECRET`), `POST /hook/{flow_id}`, or `cron_scheduler.rs`.
+2. **DAG Validation & Scheduling**: `z8run-core` compiles connected nodes into topological stages and runs independent branches concurrently on `Tokio`.
+3. **Strict Multi-Port Dispatch**: Each executor emits explicit port payloads (`auto_ar`, `hitl`, `observe`, `hit`, `miss`), preventing unbranched or suppressed paths from leaking downstream.
+4. **Live WebSocket Telemetry**: `z8run-api` streams per-user `flow_started`, `node_completed`, and `flow_stopped` JSON frames over `ws://localhost:7700/ws/engine`.
+5. **Control-Plane Sync**: `soar-fleet-action` persists logs and queued Active Response commands back to `fleet-monitor` (`/webhook-log`, `/api/commands`) and `soar-indexer-rs`.
 
 ---
 
-<p align="center">
-  Built with Rust and a lot of coffee.<br/><br/>
-  If you find z8run useful, please consider giving it a <a href="https://github.com/z8run/z8run">star on GitHub</a> - it helps others discover the project.
-</p>
+## Declarative str8 Playbooks
+
+In the parent [`str8sec/str8`](https://github.com/str8sec/str8) repository (`soar-flow-workflows/`), five declarative playbooks run directly on str8-flow:
+
+| Playbook | Role |
+|---|---|
+| `deteksi-malware.json` | 14-node FIM + `process_chain.rs` pipeline with cache lookup, multi-source TI enrichment, confidence matrix, auto-quarantine, AI triage, and Telegram HITL. |
+| `deteksi-phishing.json` | URL extraction, Google Safe Browsing / URLScan / VT reputation scoring, AI triage, and host sinkhole escalation. |
+| `telegram-callback-handler.json` | Processes inline Telegram analyst callbacks (`isolasi`, `sinkhole`, `abaikan`) from `tg-callback-poller.py` and resolves decision state in `fleet-monitor`. |
+| `sla-eskalasi-hitl.json` | Periodic cron monitor escalating overdue `HIGH` HITL alerts that breach analyst response SLA. |
+| `proaktif-phishing.json` | Scheduled threat-hunting sync ingesting fresh malicious URLs from URLhaus into proactive defense pipelines. |
+
+---
+
+## Technology Stack
+
+| Component | Stack / Crate Version | Role |
+|---|---|---|
+| **Runtime & Web API** | Rust `1.91+`, `tokio 1.50`, `axum 0.8`, `tower-http 0.6` | Async DAG runner, `/api/v1/*`, `/webhook/{slug}`, `/hook/*`, WebSocket `/ws/engine` |
+| **Persistence** | `sqlx 0.8` (SQLite WAL & PostgreSQL) | Flows, execution history, retention pruning, vault metadata |
+| **Plugin Sandbox** | `wasmtime 48` | Resource-bounded WASM node execution |
+| **Security & Auth** | `aes-gcm 0.10`, `argon2 0.5`, `jsonwebtoken 10` | Credential vault encryption, password hashing, JWT authentication |
+| **Frontend Editor** | React `19.3`, TypeScript `5.7`, Vite `6`, `@xyflow/react 12.11`, Zustand `5`, Tailwind CSS `3.4`, Lucide | OUI light-theme workflow list, DAG editor, CodeMirror panels, Vault UI |
+
+---
+
+## Setup & Quick Start
+
+### 1. Inside the `str8` Stack (Recommended)
+
+`str8-flow` runs as the `soar-flow` service under the `native-core` profile in [`str8sec/str8`](https://github.com/str8sec/str8):
+
+```bash
+git clone https://github.com/str8sec/str8-flow.git soar-flow
+docker compose --profile native-core up -d --build
+```
+
+### 2. From Source (With Embedded WUI)
+
+Requires **Rust 1.91+** and **Node.js 22+**:
+
+```bash
+git clone https://github.com/str8sec/str8-flow.git
+cd str8-flow
+npm --prefix frontend ci && npm --prefix frontend run build
+cargo build --release --features embed-ui
+./target/release/z8run serve
+```
+
+The server listens on `http://127.0.0.1:7700` (or `0.0.0.0:7700` when configured via `Z8_BIND`). For Vite hot-reload during frontend work, run `cargo run --bin z8run -- serve` alongside `npm --prefix frontend run dev` (`:5173`).
+
+### 3. Key Environment Variables
+
+See [`.env.example`](.env.example) for the complete list. Core runtime and SOAR variables:
+
+| Variable | Default | Description |
+|---|---|---|
+| `Z8_PORT` / `Z8_BIND` | `7700` / `0.0.0.0` | HTTP and WebSocket bind address/port |
+| `Z8_DB_URL` | SQLite auto | `sqlite:///app/data/soar-flow.db?mode=rwc` or `postgres://...` |
+| `Z8_JWT_SECRET` / `Z8_VAULT_SECRET` | Generated in `$Z8_DATA_DIR/secrets/` | Signing and AES-256-GCM vault keys (set explicitly in production) |
+| `Z8_EXECUTIONS_RETENTION_DAYS` | Built-in default | Automatically prunes old execution records in SQLite |
+| `Z8_EGRESS_POLICY` / `Z8_EGRESS_ALLOW` | `strict` / empty | SSRF guard blocking private/metadata CIDRs unless explicitly allowlisted (e.g., `127.0.0.1,localhost`) |
+| `GENERIC_TIMEZONE` | `UTC` | Cron scheduler timezone (e.g., `Asia/Makassar`, `Asia/Jakarta`, `Asia/Jayapura`) |
+| `SOAR_WEBHOOK_SECRET` | Unset | Shared secret checked against `X-SOAR-Webhook-Secret` on `POST /webhook/{slug}` |
+| `FLEET_API_URL` / `FLEET_COMMAND_TOKEN` | - | Parent str8 control-plane endpoint (`http://127.0.0.1:8080`) and command auth token |
+| `ALERT_LOG_URL` / `MISP_INDEX_URL` | - | Sidecar log ingestion and local MISP OSINT service URLs |
+
+### 4. Health & Webhook Verification
+
+```bash
+# Liveness & engine health
+curl -s http://127.0.0.1:7700/healthz
+curl -s http://127.0.0.1:7700/api/v1/health
+
+# Trigger an n8n-compatible SOAR webhook
+curl -X POST http://127.0.0.1:7700/webhook/malware-alert \
+  -H "Content-Type: application/json" \
+  -H "X-SOAR-Webhook-Secret: $SOAR_WEBHOOK_SECRET" \
+  -d '{"agent_id":"001","rule_id":"100002","sha256":"..."}'
+```
+
+WebSocket live execution stream: `ws://127.0.0.1:7700/ws/engine` (authenticated via session cookie, isolated per flow owner).
+
+---
+
+## Security & Hardening
+
+- **Egress SSRF Protection**: Outbound HTTP, AI, database, and TI nodes enforce `Z8_EGRESS_POLICY=strict` across DNS resolution and redirects, blocking loopback/private/link-local (`169.254.169.254`) targets unless explicitly allowlisted in `Z8_EGRESS_ALLOW`.
+- **Rate Limiting & Body Caps**: Token-bucket rate limiters protect `/api/v1` (`Z8_RATE_LIMIT_API`), `/auth` (`Z8_RATE_LIMIT_AUTH`), and `/webhook` + `/hook` (`Z8_RATE_LIMIT_HOOK`), paired with explicit `DefaultBodyLimit` enforcement.
+- **Webhook & Vault Security**: Supports optional `X-SOAR-Webhook-Secret` validation on `/webhook/{slug}`, Argon2 + JWT session auth, and AES-256-GCM encryption for stored API credentials.
+- **WASM Containment**: Third-party `.wasm` nodes are bounded by `Z8_PLUGIN_MAX_MEMORY_MB` (`128`), `Z8_PLUGIN_FUEL` (`2000000000`), and `Z8_PLUGIN_TIMEOUT_MS` (`5000`).
+
+---
+
+## Benchmarks & Comparison
+
+Measured against legacy `n8n` inside the live `str8` deployment (`H6` native Rust core benchmark in [`str8sec/str8`](https://github.com/str8sec/str8)):
+
+| Dimension | str8-flow (Native Rust) | n8n (Legacy Baseline) | Shuffle SOAR |
+|---|---|---|---|
+| **Runtime & Idle Footprint** | **Rust binary (`5.49 MiB` idle RAM)** | Node.js (~370 MB RAM) | Python + Elastic + Postgres (~800 MB RAM) |
+| **Native SOAR Primitives** | **6 dedicated SOAR nodes** (no brittle JS glue) | Custom Code nodes per step | Python Shuffle Apps |
+| **Plugin Isolation** | **WebAssembly (`wasmtime` sandbox)** | None (Node.js process) | Container per app |
+| **Webhook Compatibility** | **`/webhook/{slug}` + `/hook/{flow_id}`** | Native `/webhook/*` | Webhook triggers |
+| **Credential Storage** | **AES-256-GCM vault built-in** | Built-in | Separate secrets |
+
+---
+
+## Local Verification & Tests
+
+```bash
+# Rust format, Clippy strict lint (-D warnings), build, and full test suite
+cargo fmt --all -- --check
+cargo clippy --all-targets --all-features -- -D warnings
+cargo test --all
+
+# Frontend lint/format check (Biome), TypeScript/Vite build, and Vitest
+npm --prefix frontend run check
+npm --prefix frontend run build
+npm --prefix frontend test
+
+# Or run the full Makefile CI target
+make ci
+```
+
+---
+
+## License & Upstream Attribution
+
+str8-flow is dual-licensed under the **[MIT License](LICENSE)** and **[Apache License 2.0](LICENSE-APACHE)**.
+
+Built upon the open-source **[z8run](https://github.com/z8run/z8run)** visual flow engine by `z8run contributors`, extended and hardened for security orchestration within **[str8sec/str8](https://github.com/str8sec/str8)**.
