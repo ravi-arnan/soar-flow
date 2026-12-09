@@ -99,10 +99,10 @@ export function VaultCredentialField({
         <button
           type="button"
           onClick={switchToVault}
-          className={`flex items-center gap-1 px-2 py-0.5 rounded text-[10px] transition-colors ${
+          className={`flex items-center gap-1 px-2 py-0.5 rounded-[4px] text-[10px] font-medium transition-colors ${
             mode === "vault"
-              ? "bg-amber-900/40 text-amber-400 border border-amber-700/50"
-              : "text-slate-500 hover:text-slate-300 border border-transparent"
+              ? "bg-[#FFF7E6] text-[#935E00] border border-[#F4D58D]"
+              : "text-[#69707D] hover:text-[#1A1C21] border border-transparent"
           }`}
         >
           <KeyRound size={10} />
@@ -111,10 +111,10 @@ export function VaultCredentialField({
         <button
           type="button"
           onClick={switchToManual}
-          className={`flex items-center gap-1 px-2 py-0.5 rounded text-[10px] transition-colors ${
+          className={`flex items-center gap-1 px-2 py-0.5 rounded-[4px] text-[10px] font-medium transition-colors ${
             mode === "manual"
-              ? "bg-slate-700 text-slate-200 border border-slate-600"
-              : "text-slate-500 hover:text-slate-300 border border-transparent"
+              ? "bg-[#EBF5FB] text-[#006BB4] border border-[#B7D7EE]"
+              : "text-[#69707D] hover:text-[#1A1C21] border border-transparent"
           }`}
         >
           Manual
@@ -129,7 +129,11 @@ export function VaultCredentialField({
             onClick={() => setShowDropdown(!showDropdown)}
             className={`${inputClass} flex items-center justify-between cursor-pointer text-left`}
           >
-            <span className={selectedKey ? "text-amber-400" : "text-slate-500"}>
+            <span
+              className={
+                selectedKey ? "text-[#935E00] font-medium" : "text-[#8A94A6]"
+              }
+            >
               {selectedKey ? (
                 <span className="flex items-center gap-1.5">
                   <KeyRound size={10} />
@@ -140,17 +144,17 @@ export function VaultCredentialField({
               )}
             </span>
             {loading ? (
-              <Loader2 size={12} className="text-slate-500 animate-spin" />
+              <Loader2 size={12} className="text-[#69707D] animate-spin" />
             ) : (
-              <ChevronDown size={12} className="text-slate-500" />
+              <ChevronDown size={12} className="text-[#69707D]" />
             )}
           </button>
 
           {/* Dropdown */}
           {showDropdown && (
-            <div className="absolute z-50 mt-1 w-full bg-slate-800 border border-slate-700 rounded-md shadow-xl max-h-48 overflow-y-auto">
+            <div className="absolute z-50 mt-1 w-full bg-white border border-[#D3DAE6] rounded-[4px] shadow-[0_4px_16px_rgba(0,0,0,0.12)] max-h-48 overflow-y-auto">
               {vaultKeys.length === 0 && !loading && (
-                <div className="px-3 py-2 text-[10px] text-slate-500 italic">
+                <div className="px-3 py-2 text-[10px] text-[#69707D] italic">
                   No credentials stored yet
                 </div>
               )}
@@ -159,41 +163,41 @@ export function VaultCredentialField({
                   key={key}
                   type="button"
                   onClick={() => selectVaultKey(key)}
-                  className="w-full px-3 py-1.5 text-left text-xs text-slate-200 hover:bg-slate-700
+                  className="w-full px-3 py-1.5 text-left text-xs text-[#1A1C21] hover:bg-[#F5F7FA]
                     flex items-center gap-2 transition-colors"
                 >
-                  <KeyRound size={10} className="text-amber-400 shrink-0" />
+                  <KeyRound size={10} className="text-[#935E00] shrink-0" />
                   <span className="truncate font-mono">{key}</span>
                   {selectedKey === key && (
                     <Check
                       size={10}
-                      className="text-emerald-400 ml-auto shrink-0"
+                      className="text-[#017D73] ml-auto shrink-0"
                     />
                   )}
                 </button>
               ))}
 
               {/* Create new credential */}
-              <div className="border-t border-slate-700">
+              <div className="border-t border-[#E9EDF3]">
                 {!showNewForm ? (
                   <button
                     type="button"
                     onClick={() => setShowNewForm(true)}
-                    className="w-full px-3 py-1.5 text-left text-xs text-z8-400 hover:bg-slate-700
-                      flex items-center gap-2 transition-colors"
+                    className="w-full px-3 py-1.5 text-left text-xs text-[#006BB4] hover:bg-[#F5F7FA]
+                      flex items-center gap-2 transition-colors font-medium"
                   >
                     <Plus size={10} />
                     <span>New credential</span>
                   </button>
                 ) : (
-                  <div className="p-2 space-y-1.5">
+                  <div className="p-2 space-y-1.5 bg-[#FAFBFD]">
                     <input
                       type="text"
                       value={newKeyName}
                       onChange={(e) => setNewKeyName(e.target.value)}
                       placeholder="Key name (e.g. openai-api-key)"
-                      className="w-full bg-slate-900 border border-slate-600 rounded px-2 py-1
-                        text-[11px] text-slate-200 font-mono focus:outline-none focus:border-z8-500"
+                      className="w-full bg-white border border-[#D3DAE6] rounded-[4px] px-2 py-1
+                        text-[11px] text-[#1A1C21] font-mono focus:outline-none focus:border-[#006BB4]"
                     />
                     <div className="flex gap-1">
                       <input
@@ -201,14 +205,14 @@ export function VaultCredentialField({
                         value={newKeyValue}
                         onChange={(e) => setNewKeyValue(e.target.value)}
                         placeholder="Secret value"
-                        className="flex-1 bg-slate-900 border border-slate-600 rounded px-2 py-1
-                          text-[11px] text-slate-200 font-mono focus:outline-none focus:border-z8-500"
+                        className="flex-1 bg-white border border-[#D3DAE6] rounded-[4px] px-2 py-1
+                          text-[11px] text-[#1A1C21] font-mono focus:outline-none focus:border-[#006BB4]"
                       />
                       <button
                         type="button"
                         onClick={() => setNewKeyValue(generateRandomSecret())}
-                        className="px-2 py-1 bg-slate-700 hover:bg-slate-600 text-slate-300
-                          text-[10px] rounded transition-colors flex items-center gap-1 shrink-0"
+                        className="px-2 py-1 bg-white hover:bg-[#F5F7FA] text-[#343741] border border-[#D3DAE6]
+                          text-[10px] rounded-[4px] transition-colors flex items-center gap-1 shrink-0"
                         title="Generate random 256-bit secret"
                       >
                         <Dices size={10} />
@@ -222,8 +226,8 @@ export function VaultCredentialField({
                         disabled={
                           saving || !newKeyName.trim() || !newKeyValue.trim()
                         }
-                        className="flex-1 px-2 py-1 bg-z8-600 hover:bg-z8-500 text-white text-[10px]
-                          font-medium rounded transition-colors disabled:opacity-40 flex items-center justify-center gap-1"
+                        className="flex-1 px-2 py-1 bg-[#006BB4] hover:bg-[#00538C] text-white text-[10px]
+                          font-medium rounded-[4px] transition-colors disabled:opacity-40 flex items-center justify-center gap-1"
                       >
                         {saving ? (
                           <Loader2 size={10} className="animate-spin" />
@@ -239,7 +243,7 @@ export function VaultCredentialField({
                           setNewKeyName("");
                           setNewKeyValue("");
                         }}
-                        className="px-2 py-1 text-slate-400 hover:text-slate-200 text-[10px] transition-colors"
+                        className="px-2 py-1 text-[#535966] hover:text-[#1A1C21] text-[10px] transition-colors"
                       >
                         Cancel
                       </button>
@@ -263,7 +267,7 @@ export function VaultCredentialField({
           <button
             type="button"
             onClick={() => setShowValue(!showValue)}
-            className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300 transition-colors"
+            className="absolute right-2 top-1/2 -translate-y-1/2 text-[#69707D] hover:text-[#1A1C21] transition-colors"
           >
             {showValue ? <EyeOff size={12} /> : <Eye size={12} />}
           </button>
@@ -272,7 +276,7 @@ export function VaultCredentialField({
 
       {/* Hint */}
       {mode === "vault" && (
-        <div className="text-[9px] text-slate-600">
+        <div className="text-[9px] text-[#69707D]">
           Credentials are encrypted with AES-256-GCM. Resolved at execution
           time.
         </div>

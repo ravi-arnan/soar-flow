@@ -13,7 +13,7 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
   // Wait for the initial session check before deciding.
   if (!initialized) {
     return (
-      <div className="min-h-screen bg-slate-950 flex items-center justify-center text-slate-500 text-sm">
+      <div className="min-h-screen bg-[#FAFBFD] flex items-center justify-center text-[#535966] text-sm">
         Loading...
       </div>
     );

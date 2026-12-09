@@ -1,4 +1,5 @@
 import { flowsApi } from "@/api/flows";
+import { Str8FlowLogo } from "@/components/ui/Str8FlowLogo";
 import { useEngineStore } from "@/hooks/useEngineSocket";
 import { useFlowStore } from "@/stores/flowStore";
 import { useReactFlow } from "@xyflow/react";
@@ -57,19 +58,19 @@ export function Header() {
   };
 
   return (
-    <header className="h-12 bg-slate-900 border-b border-slate-700 flex items-center justify-between px-4">
+    <header className="h-12 bg-white border-b border-[#D3DAE6] flex items-center justify-between px-4 sticky top-0 z-40">
       {/* Left: nav + flow name */}
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-2.5">
         <Link
           to="/"
-          className="p-1 hover:bg-slate-700 rounded transition-colors"
+          className="p-1.5 hover:bg-[#F5F7FA] rounded-[4px] transition-colors text-[#535966] hover:text-[#1A1C21]"
+          title="Back to flows"
         >
-          <ChevronLeft size={18} className="text-slate-400" />
+          <ChevronLeft size={18} />
         </Link>
         <div className="flex items-center gap-2">
-          <div className="w-5 h-5 rounded bg-z8-600 flex items-center justify-center">
-            <span className="text-[8px] font-bold text-white">z8</span>
-          </div>
+          <Str8FlowLogo size="sm" subtitle="Editor" />
+          <span className="text-[#D3DAE6]">|</span>
           {editing ? (
             <input
               ref={inputRef}
@@ -83,13 +84,13 @@ export function Header() {
                   setEditing(false);
                 }
               }}
-              className="text-sm font-medium text-slate-200 bg-slate-800 border border-slate-600
-                rounded px-2 py-0.5 outline-none focus:border-z8-500 w-48"
+              className="text-sm font-semibold text-[#1A1C21] bg-white border border-[#006BB4]
+                rounded-[4px] px-2 py-0.5 outline-none w-48"
             />
           ) : (
             <span
-              className="text-sm font-medium text-slate-200 cursor-pointer hover:text-white
-                px-2 py-0.5 rounded hover:bg-slate-800 transition-colors"
+              className="text-sm font-semibold text-[#1A1C21] cursor-pointer hover:text-[#006BB4]
+                px-2 py-0.5 rounded-[4px] hover:bg-[#F5F7FA] transition-colors"
               onDoubleClick={() => {
                 setEditValue(flowName);
                 setEditing(true);
@@ -100,23 +101,25 @@ export function Header() {
             </span>
           )}
           {dirty && (
-            <span className="text-[10px] text-amber-400 ml-1">(unsaved)</span>
+            <span className="text-[11px] font-medium text-[#935E00] ml-1">
+              (unsaved)
+            </span>
           )}
         </div>
 
         {/* Connection status */}
-        <div className="flex items-center gap-1.5 ml-4">
+        <div className="flex items-center gap-1.5 ml-3">
           <div
-            className={`w-1.5 h-1.5 rounded-full ${wsConnected ? "bg-green-500" : "bg-red-500"}`}
+            className={`w-2 h-2 rounded-full ${wsConnected ? "bg-[#017D73]" : "bg-[#BD271E]"}`}
           />
-          <span className="text-[10px] text-slate-500">
+          <span className="text-[11px] text-[#69707D]">
             {wsConnected ? "Connected" : "Disconnected"}
           </span>
         </div>
 
         {deployed && (
           <span
-            className="ml-2 px-1.5 py-0.5 text-[10px] font-medium rounded bg-green-900/40 text-green-400 border border-green-800"
+            className="ml-2 px-2 py-0.5 text-[11px] font-medium rounded-[4px] bg-[#E6F5F3] text-[#017D73] border border-[#B3DFDA]"
             title="Public hooks are live. Stop to take them offline."
           >
             Deployed
@@ -129,13 +132,13 @@ export function Header() {
         {loadError && (
           <div
             role="alert"
-            className="flex items-center gap-1.5 max-w-xs px-2 py-1 text-xs text-red-300
-              bg-red-900/20 border border-red-700 rounded-md"
+            className="flex items-center gap-1.5 max-w-xs px-2.5 py-1 text-xs text-[#BD271E]
+              bg-[#FBEAE9] border border-[#E8B8B5] rounded-[4px]"
             title={loadError}
           >
             <AlertTriangle
               size={14}
-              className="text-red-400 flex-shrink-0"
+              className="text-[#BD271E] flex-shrink-0"
               aria-hidden="true"
             />
             <span className="truncate">Load failed: {loadError}</span>
@@ -144,13 +147,13 @@ export function Header() {
         {saveError && (
           <div
             role="alert"
-            className="flex items-center gap-1.5 max-w-xs px-2 py-1 text-xs text-red-300
-              bg-red-900/20 border border-red-700 rounded-md"
+            className="flex items-center gap-1.5 max-w-xs px-2.5 py-1 text-xs text-[#BD271E]
+              bg-[#FBEAE9] border border-[#E8B8B5] rounded-[4px]"
             title={saveError}
           >
             <AlertTriangle
               size={14}
-              className="text-red-400 flex-shrink-0"
+              className="text-[#BD271E] flex-shrink-0"
               aria-hidden="true"
             />
             <span className="truncate">Save failed: {saveError}</span>
@@ -160,16 +163,16 @@ export function Header() {
           type="button"
           onClick={handleSave}
           disabled={saving || !dirty}
-          className={`flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-md transition-colors ${
+          className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-[4px] transition-colors ${
             dirty
-              ? "text-white bg-blue-600 hover:bg-blue-700"
-              : "text-slate-500 hover:bg-slate-700"
+              ? "text-white bg-[#006BB4] hover:bg-[#00538C]"
+              : "text-[#69707D] bg-[#F5F7FA] border border-[#D3DAE6]"
           } ${saving ? "opacity-60 cursor-wait" : ""}`}
         >
           {saving ? (
             <Loader2 size={14} className="animate-spin" />
           ) : !dirty ? (
-            <Check size={14} />
+            <Check size={14} className="text-[#017D73]" />
           ) : (
             <Save size={14} />
           )}
@@ -216,10 +219,10 @@ export function Header() {
               console.error("Deploy failed:", err);
             }
           }}
-          className={`flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-md transition-colors ${
+          className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-[4px] transition-colors ${
             running
-              ? "bg-green-800 text-green-300 cursor-wait"
-              : "bg-green-600 hover:bg-green-700 text-white"
+              ? "bg-[#E6F5F3] text-[#017D73] border border-[#B3DFDA] cursor-wait"
+              : "bg-[#017D73] hover:bg-[#01645C] text-white"
           }`}
         >
           {running ? (
@@ -244,10 +247,10 @@ export function Header() {
               console.error("Stop failed:", err);
             }
           }}
-          className={`flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-md transition-colors ${
+          className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-[4px] transition-colors ${
             canStop
-              ? "text-red-300 hover:bg-red-900/30"
-              : "text-slate-600 cursor-not-allowed"
+              ? "text-[#BD271E] hover:bg-[#FBEAE9] border border-[#E8B8B5]"
+              : "text-[#8A94A6] border border-transparent cursor-not-allowed"
           }`}
         >
           <Square size={14} />

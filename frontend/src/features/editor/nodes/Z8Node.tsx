@@ -7,11 +7,12 @@ import { X } from "lucide-react";
 import { memo, useCallback } from "react";
 
 const STATUS_STYLES: Record<string, string> = {
-  idle: "border-slate-600",
-  running: "border-blue-400 shadow-blue-500/30 shadow-lg animate-pulse",
-  success: "border-green-400 shadow-green-500/20 shadow-md",
-  error: "border-red-500 shadow-red-500/20 shadow-md",
-  disabled: "border-slate-700 opacity-50",
+  idle: "border-[#D3DAE6]",
+  running:
+    "border-[#006BB4] shadow-[0_0_0_2px_rgba(0,107,180,0.18)] animate-pulse",
+  success: "border-[#017D73] shadow-[0_0_0_2px_rgba(1,125,115,0.16)]",
+  error: "border-[#BD271E] shadow-[0_0_0_2px_rgba(189,39,30,0.16)]",
+  disabled: "border-[#E9EDF3] opacity-55",
 };
 
 /*
@@ -61,10 +62,10 @@ function Z8NodeComponent({ id, data, selected }: NodeProps) {
     return (
       <div
         className={`
-          relative bg-slate-800 rounded-lg border-2 min-w-[180px] cursor-pointer
-          transition-all duration-150 group/node
+          relative bg-white rounded-[4px] border min-w-[190px] cursor-pointer
+          shadow-[0_1px_3px_rgba(0,0,0,0.06)] transition-all duration-150 group/node
           ${statusStyle}
-          ${selected ? "ring-2 ring-z8-500 ring-offset-1 ring-offset-slate-950" : ""}
+          ${selected ? "ring-2 ring-[#006BB4] ring-offset-1 ring-offset-[#FAFBFD]" : ""}
         `}
         onDoubleClick={() => openConfigPanel(id)}
       >
@@ -72,25 +73,28 @@ function Z8NodeComponent({ id, data, selected }: NodeProps) {
         <button
           type="button"
           onClick={handleDelete}
-          className="absolute -top-2 -right-2 w-5 h-5 rounded-full bg-red-600 hover:bg-red-500
+          className="absolute -top-2 -right-2 w-5 h-5 rounded-full bg-[#BD271E] hover:bg-[#9E1F18]
             flex items-center justify-center opacity-0 group-hover/node:opacity-100
-            transition-opacity z-10 shadow-md"
+            transition-opacity z-10 shadow-sm"
         >
           <X size={12} className="text-white" />
         </button>
 
         {/* Header */}
         <div
-          className="flex items-center gap-2 px-3 rounded-t-md"
-          style={{ height: HEADER_H, backgroundColor: `${categoryColor}15` }}
+          className="flex items-center gap-2 px-3 rounded-t-[3px] border-b border-[#E9EDF3]"
+          style={{ height: HEADER_H, backgroundColor: `${categoryColor}12` }}
         >
           <div
-            className="w-6 h-6 rounded flex items-center justify-center shrink-0"
-            style={{ backgroundColor: `${categoryColor}30` }}
+            className="w-6 h-6 rounded-[4px] flex items-center justify-center shrink-0"
+            style={{
+              backgroundColor: `${categoryColor}22`,
+              color: categoryColor,
+            }}
           >
             {Icon ? <Icon size={14} /> : null}
           </div>
-          <span className="text-xs font-medium text-slate-200 truncate">
+          <span className="text-xs font-semibold text-[#1A1C21] truncate">
             {label}
           </span>
         </div>
@@ -99,7 +103,7 @@ function Z8NodeComponent({ id, data, selected }: NodeProps) {
         <div style={{ paddingBottom: PAD_BOTTOM }}>
           {/* Type label */}
           <div className="px-3 flex items-center" style={{ height: TYPE_H }}>
-            <span className="text-[10px] text-slate-500 font-mono">
+            <span className="text-[10px] text-[#69707D] font-mono">
               {nodeData?.type ?? "node"}
             </span>
           </div>
@@ -115,7 +119,7 @@ function Z8NodeComponent({ id, data, selected }: NodeProps) {
                 style={{ height: ROW_H }}
               >
                 <span
-                  className="text-[9px] font-mono truncate"
+                  className="text-[9px] font-mono font-medium truncate"
                   style={{
                     color: inp ? getPortColor(inp.id, inp.type) : "transparent",
                   }}
@@ -123,7 +127,7 @@ function Z8NodeComponent({ id, data, selected }: NodeProps) {
                   {inp?.name ?? ""}
                 </span>
                 <span
-                  className="text-[9px] font-mono truncate text-right"
+                  className="text-[9px] font-mono font-medium truncate text-right"
                   style={{
                     color: out ? getPortColor(out.id, out.type) : "transparent",
                   }}
@@ -148,7 +152,7 @@ function Z8NodeComponent({ id, data, selected }: NodeProps) {
               background: getPortColor(port.id, port.type),
               width: 10,
               height: 10,
-              border: "2px solid #1e293b",
+              border: "2px solid #FFFFFF",
             }}
           />
         ))}
@@ -166,7 +170,7 @@ function Z8NodeComponent({ id, data, selected }: NodeProps) {
               background: getPortColor(port.id, port.type),
               width: 10,
               height: 10,
-              border: "2px solid #1e293b",
+              border: "2px solid #FFFFFF",
             }}
           />
         ))}
@@ -175,18 +179,18 @@ function Z8NodeComponent({ id, data, selected }: NodeProps) {
   } catch (err) {
     // Fallback: render a basic box so the node doesn't disappear
     return (
-      <div className="bg-slate-800 rounded-lg border-2 border-red-500 p-3 min-w-[140px]">
-        <span className="text-xs text-red-400">Error rendering node</span>
+      <div className="bg-white rounded-[4px] border-2 border-[#BD271E] p-3 min-w-[140px]">
+        <span className="text-xs text-[#BD271E]">Error rendering node</span>
         <Handle
           type="target"
           position={Position.Left}
           id="input"
           style={{
             top: "50%",
-            background: "#94A3B8",
+            background: "#98A2B3",
             width: 10,
             height: 10,
-            border: "2px solid #1e293b",
+            border: "2px solid #FFFFFF",
           }}
         />
         <Handle
@@ -195,10 +199,10 @@ function Z8NodeComponent({ id, data, selected }: NodeProps) {
           id="output"
           style={{
             top: "50%",
-            background: "#94A3B8",
+            background: "#98A2B3",
             width: 10,
             height: 10,
-            border: "2px solid #1e293b",
+            border: "2px solid #FFFFFF",
           }}
         />
       </div>

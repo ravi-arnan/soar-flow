@@ -30,11 +30,11 @@ const STATUS_BADGES: Record<
     Icon: React.ComponentType<{ size?: number; className?: string }>;
   }
 > = {
-  idle: { label: "Idle", color: "text-slate-500", Icon: Circle },
-  running: { label: "Running", color: "text-blue-400", Icon: Loader2 },
-  success: { label: "Success", color: "text-green-400", Icon: CheckCircle2 },
-  error: { label: "Error", color: "text-red-400", Icon: AlertCircle },
-  disabled: { label: "Disabled", color: "text-slate-600", Icon: Circle },
+  idle: { label: "Idle", color: "text-[#69707D]", Icon: Circle },
+  running: { label: "Running", color: "text-[#006BB4]", Icon: Loader2 },
+  success: { label: "Success", color: "text-[#017D73]", Icon: CheckCircle2 },
+  error: { label: "Error", color: "text-[#BD271E]", Icon: AlertCircle },
+  disabled: { label: "Disabled", color: "text-[#8A94A6]", Icon: Circle },
 };
 
 /** Convert camelCase or snake_case key to a human-friendly label */
@@ -69,10 +69,10 @@ const HTTP_STATUS_CODES = [
   { value: 500, label: "500 - Server Error" },
 ];
 
-const selectClass = `w-full bg-slate-800 border border-slate-700 rounded-md px-3 py-1.5
-  text-xs text-slate-200 focus:outline-none focus:border-z8-500 transition-colors`;
-const inputClass = `w-full bg-slate-800 border border-slate-700 rounded-md px-3 py-1.5
-  text-xs text-slate-200 font-mono focus:outline-none focus:border-z8-500 transition-colors`;
+const selectClass = `w-full bg-white border border-[#D3DAE6] rounded-[4px] px-2.5 py-1.5
+  text-xs text-[#1A1C21] focus:outline-none focus:border-[#006BB4] transition-colors`;
+const inputClass = `w-full bg-white border border-[#D3DAE6] rounded-[4px] px-2.5 py-1.5
+  text-xs text-[#1A1C21] font-mono focus:outline-none focus:border-[#006BB4] transition-colors`;
 
 /** Render a field based on a registry descriptor */
 function renderRegistryField(
@@ -127,7 +127,7 @@ function renderRegistryField(
             step={desc.step}
           />
           {desc.unit && (
-            <span className="text-[10px] text-slate-500 shrink-0">
+            <span className="text-[10px] text-[#69707D] shrink-0">
               {desc.unit}
             </span>
           )}
@@ -149,7 +149,7 @@ function renderRegistryField(
         return (
           <div className="space-y-1">
             {inner}
-            <div className="text-[9px] text-slate-500">{desc.hint}</div>
+            <div className="text-[9px] text-[#69707D]">{desc.hint}</div>
           </div>
         );
       }
@@ -163,10 +163,10 @@ function renderRegistryField(
             type="checkbox"
             checked={Boolean(value)}
             onChange={(e) => onChange(e.target.checked)}
-            className="rounded border-slate-600 bg-slate-800 text-z8-500 focus:ring-z8-500"
+            className="rounded border-[#D3DAE6] bg-white text-[#006BB4] focus:ring-[#006BB4]"
           />
           {desc.checkboxLabel && (
-            <span className="text-xs text-slate-300">{desc.checkboxLabel}</span>
+            <span className="text-xs text-[#343741]">{desc.checkboxLabel}</span>
           )}
         </label>
       );
@@ -194,7 +194,7 @@ function renderRegistryField(
         return (
           <div className="space-y-1">
             {inner}
-            <div className="text-[9px] text-slate-500">{desc.hint}</div>
+            <div className="text-[9px] text-[#69707D]">{desc.hint}</div>
           </div>
         );
       }
@@ -289,7 +289,7 @@ function SmartConfigField({
           nodeLabel={nodeLabel}
         />
         {isFunctionNode && (
-          <div className="text-[9px] text-slate-500">
+          <div className="text-[9px] text-[#69707D]">
             Not executed as JavaScript. The value is used as a template / output
             value to transform or pass through the incoming message.
           </div>
@@ -366,7 +366,7 @@ function SmartConfigField({
           min={100}
           step={500}
         />
-        <span className="text-[10px] text-slate-500 shrink-0">ms</span>
+        <span className="text-[10px] text-[#69707D] shrink-0">ms</span>
       </div>
     );
   }
@@ -472,7 +472,7 @@ function SmartConfigField({
           step={10}
           className={inputClass}
         />
-        <span className="text-[10px] text-slate-500 shrink-0">items/batch</span>
+        <span className="text-[10px] text-[#69707D] shrink-0">items/batch</span>
       </div>
     );
   }
@@ -974,7 +974,7 @@ function SmartConfigField({
           min={50}
           step={50}
         />
-        <span className="text-[10px] text-slate-500 shrink-0">chars</span>
+        <span className="text-[10px] text-[#69707D] shrink-0">chars</span>
       </div>
     );
   }
@@ -991,7 +991,7 @@ function SmartConfigField({
           min={0}
           step={10}
         />
-        <span className="text-[10px] text-slate-500 shrink-0">chars</span>
+        <span className="text-[10px] text-[#69707D] shrink-0">chars</span>
       </div>
     );
   }
@@ -1111,7 +1111,7 @@ function SmartConfigField({
           min={50}
           step={50}
         />
-        <span className="text-[10px] text-slate-500 shrink-0">words</span>
+        <span className="text-[10px] text-[#69707D] shrink-0">words</span>
       </div>
     );
   }
@@ -1321,7 +1321,7 @@ function SmartConfigField({
           min={1}
           step={1}
         />
-        <span className="text-[10px] text-slate-500 shrink-0">s</span>
+        <span className="text-[10px] text-[#69707D] shrink-0">s</span>
       </div>
     );
   }
@@ -1335,9 +1335,9 @@ function SmartConfigField({
           type="checkbox"
           checked={Boolean(value)}
           onChange={(e) => onChange(e.target.checked)}
-          className="rounded border-slate-600 bg-slate-700 text-blue-500 focus:ring-blue-500 focus:ring-offset-0"
+          className="rounded border-[#D3DAE6] bg-white text-[#006BB4] focus:ring-[#006BB4] focus:ring-offset-0"
         />
-        <span className="text-[11px] text-slate-300">
+        <span className="text-[11px] text-[#343741]">
           Enable image analysis (GPT-4o, Claude, LLaVA)
         </span>
       </label>
@@ -1640,7 +1640,7 @@ function SmartConfigField({
           min={1}
           max={500}
         />
-        <span className="text-[10px] text-slate-500 shrink-0">msgs</span>
+        <span className="text-[10px] text-[#69707D] shrink-0">msgs</span>
       </div>
     );
   }
@@ -1657,7 +1657,7 @@ function SmartConfigField({
           min={60}
           step={60}
         />
-        <span className="text-[10px] text-slate-500 shrink-0">sec</span>
+        <span className="text-[10px] text-[#69707D] shrink-0">sec</span>
       </div>
     );
   }
@@ -1809,7 +1809,7 @@ function SmartConfigField({
     // No value needed for existence/empty checks
     if (["exists", "not_exists", "is_empty", "is_not_empty"].includes(op)) {
       return (
-        <span className="text-[10px] text-slate-500 italic">
+        <span className="text-[10px] text-[#69707D] italic">
           No value needed for this operator
         </span>
       );
@@ -1839,7 +1839,7 @@ function SmartConfigField({
           spellCheck={false}
           className={`${inputClass} font-mono resize-y`}
         />
-        <div className="text-[9px] text-slate-500">
+        <div className="text-[9px] text-[#69707D]">
           JSON mapping for True branch. Use ".field" to reference input values,
           supports * + - /
         </div>
@@ -1858,7 +1858,7 @@ function SmartConfigField({
           spellCheck={false}
           className={`${inputClass} font-mono resize-y`}
         />
-        <div className="text-[9px] text-slate-500">
+        <div className="text-[9px] text-[#69707D]">
           JSON mapping for False branch. Use ".field" to reference input values,
           supports * + - /
         </div>
@@ -1878,7 +1878,7 @@ function SmartConfigField({
           placeholder='{"score": ".age * 2"}'
           className={`${inputClass} font-mono`}
         />
-        <div className="text-[9px] text-slate-500">
+        <div className="text-[9px] text-[#69707D]">
           Transform for Pass output. Use ".field" refs + math operators
         </div>
       </div>
@@ -1895,7 +1895,7 @@ function SmartConfigField({
           placeholder='{"reason": "rejected"}'
           className={`${inputClass} font-mono`}
         />
-        <div className="text-[9px] text-slate-500">
+        <div className="text-[9px] text-[#69707D]">
           Transform for Reject output. Use ".field" refs + math operators
         </div>
       </div>
@@ -1926,7 +1926,7 @@ function SmartConfigField({
           placeholder='{"name": ".name", "total": ".price * .qty"}'
           className={`${inputClass} font-mono`}
         />
-        <div className="text-[9px] text-slate-500">
+        <div className="text-[9px] text-[#69707D]">
           Transform each item. ".field" references item properties
         </div>
       </div>
@@ -1945,7 +1945,7 @@ function SmartConfigField({
           placeholder="0 * * * *"
           className={`${inputClass} font-mono`}
         />
-        <div className="text-[9px] text-slate-500">
+        <div className="text-[9px] text-[#69707D]">
           Format: min hour dom month dow (e.g. "0 9 * * 1-5" = weekdays 9am)
         </div>
       </div>
@@ -2005,7 +2005,7 @@ function SmartConfigField({
           placeholder="/my-webhook"
           className={`${inputClass} font-mono`}
         />
-        <div className="text-[9px] text-slate-500">
+        <div className="text-[9px] text-[#69707D]">
           Sub-path after /hook/&#123;flow_id&#125;/
         </div>
       </div>
@@ -2030,7 +2030,7 @@ function SmartConfigField({
     const authType = String(allConfig?.authType ?? "none");
     if (authType === "none") {
       return (
-        <span className="text-[10px] text-slate-500 italic">
+        <span className="text-[10px] text-[#69707D] italic">
           No auth required
         </span>
       );
@@ -2087,7 +2087,7 @@ function SmartConfigField({
 
     return (
       <div className="space-y-2">
-        <div className="flex items-center gap-2 text-[9px] text-slate-500 px-1">
+        <div className="flex items-center gap-2 text-[9px] text-[#69707D] px-1">
           <span className="flex-1">Source (input path)</span>
           <span className="w-4" />
           <span className="flex-1">Target (output key)</span>
@@ -2106,7 +2106,7 @@ function SmartConfigField({
               placeholder="body.name"
               className={`${inputClass} flex-1 font-mono text-[11px]`}
             />
-            <span className="text-slate-500 text-xs">→</span>
+            <span className="text-[#69707D] text-xs">→</span>
             <input
               name={fieldKey}
               type="text"
@@ -2119,7 +2119,7 @@ function SmartConfigField({
               type="button"
               onClick={() => removeMapping(idx)}
               disabled={mappings.length <= 1}
-              className="p-1 text-slate-500 hover:text-red-400 disabled:opacity-30
+              className="p-1 text-[#69707D] hover:text-[#BD271E] disabled:opacity-30
                 disabled:cursor-not-allowed transition-colors"
               title="Remove mapping"
             >
@@ -2130,8 +2130,8 @@ function SmartConfigField({
         <button
           type="button"
           onClick={addMapping}
-          className="flex items-center gap-1 text-[10px] text-z8-400 hover:text-z8-300
-            transition-colors mt-1"
+          className="flex items-center gap-1 text-[10px] text-[#006BB4] hover:underline
+            transition-colors mt-1 font-medium"
         >
           <Plus size={12} />
           Add field mapping
@@ -2148,9 +2148,9 @@ function SmartConfigField({
           type="checkbox"
           checked={Boolean(value)}
           onChange={(e) => onChange(e.target.checked)}
-          className="rounded border-slate-600 bg-slate-800 text-z8-500 focus:ring-z8-500"
+          className="rounded border-[#D3DAE6] bg-white text-[#006BB4] focus:ring-[#006BB4]"
         />
-        <span className="text-xs text-slate-300">
+        <span className="text-xs text-[#343741]">
           Include all original fields (merge mode)
         </span>
       </label>
@@ -2169,7 +2169,7 @@ function SmartConfigField({
           className={`${inputClass} font-mono resize-none`}
           rows={3}
         />
-        <p className="text-[9px] text-slate-500 mt-1">
+        <p className="text-[9px] text-[#69707D] mt-1">
           Comma-separated dot-notation paths to sanitize
         </p>
       </div>
@@ -2200,9 +2200,9 @@ function SmartConfigField({
           type="checkbox"
           checked={Boolean(value)}
           onChange={(e) => onChange(e.target.checked)}
-          className="rounded border-slate-600 bg-slate-800 text-z8-500 focus:ring-z8-500"
+          className="rounded border-[#D3DAE6] bg-white text-[#006BB4] focus:ring-[#006BB4]"
         />
-        <span className="text-xs text-slate-300">
+        <span className="text-xs text-[#343741]">
           Auto-detect sensitive patterns in all values
         </span>
       </label>
@@ -2236,9 +2236,9 @@ function SmartConfigField({
               type="checkbox"
               checked={current.includes(p.id)}
               onChange={() => toggle(p.id)}
-              className="rounded border-slate-600 bg-slate-800 text-z8-500 focus:ring-z8-500"
+              className="rounded border-[#D3DAE6] bg-white text-[#006BB4] focus:ring-[#006BB4]"
             />
-            <span className="text-xs text-slate-300">{p.label}</span>
+            <span className="text-xs text-[#343741]">{p.label}</span>
           </label>
         ))}
       </div>
@@ -2422,17 +2422,17 @@ function SwitchRulesEditor({
       {rules.map((rule, i) => (
         <div
           key={`rule-${rule.type}-${rule.port}-${i}`}
-          className="bg-slate-800/60 rounded-md p-2 space-y-1.5 border border-slate-700/50"
+          className="bg-[#FAFBFD] rounded-[4px] p-2 space-y-1.5 border border-[#D3DAE6]"
         >
           <div className="flex items-center gap-1.5">
-            <span className="text-[10px] text-slate-500 shrink-0 w-4">
+            <span className="text-[10px] text-[#69707D] shrink-0 w-4">
               {i + 1}.
             </span>
             <select
               value={rule.type}
               onChange={(e) => updateRule(i, "type", e.target.value)}
-              className="flex-1 bg-slate-800 border border-slate-700 rounded px-2 py-1
-                text-[11px] text-slate-200 focus:outline-none focus:border-z8-500"
+              className="flex-1 bg-white border border-[#D3DAE6] rounded-[4px] px-2 py-1
+                text-[11px] text-[#1A1C21] focus:outline-none focus:border-[#006BB4]"
             >
               {SWITCH_OPERATORS.map((op) => (
                 <option key={op.value} value={op.value}>
@@ -2443,9 +2443,12 @@ function SwitchRulesEditor({
             <button
               type="button"
               onClick={() => removeRule(i)}
-              className="p-1 hover:bg-slate-700 rounded transition-colors"
+              className="p-1 hover:bg-[#FBEAE9] rounded-[4px] transition-colors"
             >
-              <Trash2 size={11} className="text-slate-600 hover:text-red-400" />
+              <Trash2
+                size={11}
+                className="text-[#69707D] hover:text-[#BD271E]"
+              />
             </button>
           </div>
           <div className="flex items-center gap-1.5 ml-4">
@@ -2455,16 +2458,16 @@ function SwitchRulesEditor({
                 value={rule.value ?? ""}
                 onChange={(e) => updateRule(i, "value", e.target.value)}
                 placeholder="value"
-                className="flex-1 bg-slate-800 border border-slate-700 rounded px-2 py-1
-                  text-[11px] text-slate-200 font-mono focus:outline-none focus:border-z8-500"
+                className="flex-1 bg-white border border-[#D3DAE6] rounded-[4px] px-2 py-1
+                  text-[11px] text-[#1A1C21] font-mono focus:outline-none focus:border-[#006BB4]"
               />
             )}
-            <span className="text-[10px] text-slate-600 shrink-0">→</span>
+            <span className="text-[10px] text-[#69707D] shrink-0">→</span>
             <select
               value={rule.port}
               onChange={(e) => updateRule(i, "port", e.target.value)}
-              className="w-24 bg-slate-800 border border-slate-700 rounded px-2 py-1
-                text-[11px] text-slate-200 focus:outline-none focus:border-z8-500"
+              className="w-24 bg-white border border-[#D3DAE6] rounded-[4px] px-2 py-1
+                text-[11px] text-[#1A1C21] focus:outline-none focus:border-[#006BB4]"
             >
               {outputs
                 .filter((o) => o.id !== "default")
@@ -2481,9 +2484,9 @@ function SwitchRulesEditor({
               value={rule.transform ?? ""}
               onChange={(e) => updateRule(i, "transform", e.target.value)}
               placeholder='Transform: {"amount":".amount * 2"}'
-              className="w-full bg-slate-800 border border-slate-700 rounded px-2 py-1
-                text-[10px] text-slate-200 font-mono focus:outline-none focus:border-z8-500
-                placeholder:text-slate-600"
+              className="w-full bg-white border border-[#D3DAE6] rounded-[4px] px-2 py-1
+                text-[10px] text-[#1A1C21] font-mono focus:outline-none focus:border-[#006BB4]
+                placeholder:text-[#8A94A6]"
             />
           </div>
         </div>
@@ -2491,8 +2494,8 @@ function SwitchRulesEditor({
       <button
         type="button"
         onClick={addRule}
-        className="flex items-center gap-1.5 text-[11px] text-slate-500 hover:text-z8-400
-          px-2 py-1 hover:bg-slate-800 rounded transition-colors w-full"
+        className="flex items-center gap-1.5 text-[11px] text-[#535966] hover:text-[#006BB4]
+          px-2 py-1 hover:bg-[#F5F7FA] rounded-[4px] transition-colors w-full"
       >
         <Plus size={12} />
         <span>Add rule</span>
@@ -2535,26 +2538,26 @@ export function ConfigPanel() {
   };
 
   return (
-    <div className="w-[340px] bg-slate-900 border-l border-slate-700 flex flex-col h-full">
+    <div className="w-[340px] bg-white border-l border-[#D3DAE6] flex flex-col h-full">
       {/* Header with color accent */}
-      <div className="border-b border-slate-700">
+      <div className="border-b border-[#E9EDF3]">
         <div className="h-1 w-full" style={{ backgroundColor: color }} />
         <div className="flex items-center justify-between p-3">
           <div className="flex items-center gap-2.5">
             <div
-              className="w-8 h-8 rounded-lg flex items-center justify-center"
+              className="w-8 h-8 rounded-[4px] flex items-center justify-center"
               style={{
-                backgroundColor: `${color}20`,
+                backgroundColor: `${color}18`,
                 border: `1px solid ${color}40`,
               }}
             >
               <Zap size={16} style={{ color }} />
             </div>
             <div>
-              <div className="text-sm font-medium text-slate-200">
+              <div className="text-sm font-semibold text-[#1A1C21]">
                 {data.label}
               </div>
-              <div className="text-[10px] text-slate-500 font-mono">
+              <div className="text-[10px] text-[#69707D] font-mono">
                 {nodeType}
               </div>
             </div>
@@ -2562,16 +2565,16 @@ export function ConfigPanel() {
           <button
             type="button"
             onClick={closeConfigPanel}
-            className="p-1.5 hover:bg-slate-700 rounded-lg transition-colors"
+            className="p-1.5 hover:bg-[#F5F7FA] rounded-[4px] transition-colors"
           >
-            <X size={16} className="text-slate-400" />
+            <X size={16} className="text-[#535966]" />
           </button>
         </div>
 
         {/* Status badge */}
         <div className="px-3 pb-2.5 flex items-center gap-2">
           <div
-            className={`flex items-center gap-1.5 text-[11px] ${statusBadge.color}`}
+            className={`flex items-center gap-1.5 text-[11px] font-medium ${statusBadge.color}`}
           >
             <statusBadge.Icon
               size={12}
@@ -2588,7 +2591,7 @@ export function ConfigPanel() {
         <div>
           <label
             htmlFor="config-node-name"
-            className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider block mb-1"
+            className="text-[10px] font-semibold text-[#535966] uppercase tracking-wider block mb-1"
           >
             Node Name
           </label>
@@ -2601,8 +2604,8 @@ export function ConfigPanel() {
                 label: e.target.value,
               } as Partial<Z8NodeData>)
             }
-            className="w-full bg-slate-800 border border-slate-700 rounded-md px-3 py-1.5
-              text-xs text-slate-200 focus:outline-none focus:border-z8-500 transition-colors"
+            className="w-full bg-white border border-[#D3DAE6] rounded-[4px] px-2.5 py-1.5
+              text-xs text-[#1A1C21] focus:outline-none focus:border-[#006BB4] transition-colors"
           />
         </div>
 
@@ -2610,8 +2613,8 @@ export function ConfigPanel() {
         {Object.keys(config).length > 0 && (
           <div>
             <div className="flex items-center gap-2 mb-2">
-              <Settings size={12} className="text-slate-500" />
-              <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">
+              <Settings size={12} className="text-[#535966]" />
+              <span className="text-[10px] font-semibold text-[#535966] uppercase tracking-wider">
                 Configuration
               </span>
             </div>
@@ -2630,7 +2633,7 @@ export function ConfigPanel() {
                 ) {
                   return (
                     <div key={key}>
-                      <span className="text-[10px] font-medium text-slate-400 block mb-1.5">
+                      <span className="text-[11px] font-medium text-[#343741] block mb-1.5">
                         Rules
                       </span>
                       <SwitchRulesEditor
@@ -2655,7 +2658,7 @@ export function ConfigPanel() {
                   <div key={key}>
                     <label
                       htmlFor={usesNativeInput ? `config-${key}` : undefined}
-                      className="text-[10px] font-medium text-slate-400 block mb-1"
+                      className="text-[11px] font-medium text-[#343741] block mb-1"
                     >
                       {humanizeKey(key)}
                     </label>
@@ -2679,8 +2682,8 @@ export function ConfigPanel() {
                           handleConfigChange(key, e.target.value)
                         }
                         rows={key === "code" ? 6 : 3}
-                        className="w-full bg-slate-800 border border-slate-700 rounded-md px-3 py-1.5
-                        text-xs text-slate-200 font-mono focus:outline-none focus:border-z8-500
+                        className="w-full bg-white border border-[#D3DAE6] rounded-[4px] px-2.5 py-1.5
+                        text-xs text-[#1A1C21] font-mono focus:outline-none focus:border-[#006BB4]
                         transition-colors resize-y"
                         spellCheck={false}
                       />
@@ -2692,8 +2695,8 @@ export function ConfigPanel() {
                         onChange={(e) =>
                           handleConfigChange(key, Number(e.target.value))
                         }
-                        className="w-full bg-slate-800 border border-slate-700 rounded-md px-3 py-1.5
-                        text-xs text-slate-200 focus:outline-none focus:border-z8-500 transition-colors"
+                        className="w-full bg-white border border-[#D3DAE6] rounded-[4px] px-2.5 py-1.5
+                        text-xs text-[#1A1C21] focus:outline-none focus:border-[#006BB4] transition-colors"
                       />
                     ) : typeof value === "boolean" ? (
                       <div className="flex items-center gap-2">
@@ -2702,17 +2705,17 @@ export function ConfigPanel() {
                           onClick={() => handleConfigChange(key, !value)}
                           className={`
                           w-9 h-5 rounded-full transition-colors relative shrink-0
-                          ${value ? "bg-z8-600" : "bg-slate-700"}
+                          ${value ? "bg-[#006BB4]" : "bg-[#D3DAE6]"}
                         `}
                         >
                           <div
                             className={`
-                            w-3.5 h-3.5 bg-white rounded-full absolute top-[3px] transition-transform
+                            w-3.5 h-3.5 bg-white rounded-full absolute top-[3px] transition-transform shadow-sm
                             ${value ? "translate-x-[19px]" : "translate-x-[3px]"}
                           `}
                           />
                         </button>
-                        <span className="text-[10px] text-slate-500">
+                        <span className="text-[11px] text-[#535966]">
                           {value ? "Enabled" : "Disabled"}
                         </span>
                       </div>
@@ -2728,8 +2731,8 @@ export function ConfigPanel() {
                           }
                         }}
                         rows={4}
-                        className="w-full bg-slate-800 border border-slate-700 rounded-md px-3 py-1.5
-                        text-xs text-slate-200 font-mono focus:outline-none focus:border-z8-500
+                        className="w-full bg-white border border-[#D3DAE6] rounded-[4px] px-2.5 py-1.5
+                        text-xs text-[#1A1C21] font-mono focus:outline-none focus:border-[#006BB4]
                         transition-colors resize-y"
                         spellCheck={false}
                       />
@@ -2741,8 +2744,8 @@ export function ConfigPanel() {
                         onChange={(e) =>
                           handleConfigChange(key, e.target.value)
                         }
-                        className="w-full bg-slate-800 border border-slate-700 rounded-md px-3 py-1.5
-                        text-xs text-slate-200 font-mono focus:outline-none focus:border-z8-500
+                        className="w-full bg-white border border-[#D3DAE6] rounded-[4px] px-2.5 py-1.5
+                        text-xs text-[#1A1C21] font-mono focus:outline-none focus:border-[#006BB4]
                         transition-colors"
                       />
                     )}
@@ -2764,20 +2767,20 @@ export function ConfigPanel() {
         {(inputs.length > 0 || outputs.length > 0) && (
           <div>
             <div className="flex items-center gap-2 mb-2">
-              <Zap size={12} className="text-slate-500" />
-              <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">
+              <Zap size={12} className="text-[#535966]" />
+              <span className="text-[10px] font-semibold text-[#535966] uppercase tracking-wider">
                 Ports
               </span>
             </div>
 
             {inputs.length > 0 && (
               <div className="mb-2">
-                <div className="text-[10px] text-slate-600 mb-1">Inputs</div>
+                <div className="text-[10px] text-[#69707D] mb-1">Inputs</div>
                 <div className="space-y-1">
                   {inputs.map((p) => (
                     <div
                       key={p.id}
-                      className="flex items-center gap-2 px-2 py-1 bg-slate-800/50 rounded text-xs"
+                      className="flex items-center gap-2 px-2 py-1 bg-[#F5F7FA] border border-[#E9EDF3] rounded-[4px] text-xs"
                     >
                       <div
                         className="w-2 h-2 rounded-full shrink-0"
@@ -2785,8 +2788,8 @@ export function ConfigPanel() {
                           backgroundColor: PORT_COLORS[p.type] ?? "#94A3B8",
                         }}
                       />
-                      <span className="text-slate-300">{p.name}</span>
-                      <span className="text-slate-600 font-mono text-[10px] ml-auto">
+                      <span className="text-[#1A1C21]">{p.name}</span>
+                      <span className="text-[#69707D] font-mono text-[10px] ml-auto">
                         {p.type}
                       </span>
                     </div>
@@ -2797,12 +2800,12 @@ export function ConfigPanel() {
 
             {outputs.length > 0 && (
               <div>
-                <div className="text-[10px] text-slate-600 mb-1">Outputs</div>
+                <div className="text-[10px] text-[#69707D] mb-1">Outputs</div>
                 <div className="space-y-1">
                   {outputs.map((p) => (
                     <div
                       key={p.id}
-                      className="flex items-center gap-2 px-2 py-1 bg-slate-800/50 rounded text-xs"
+                      className="flex items-center gap-2 px-2 py-1 bg-[#F5F7FA] border border-[#E9EDF3] rounded-[4px] text-xs"
                     >
                       <div
                         className="w-2 h-2 rounded-full shrink-0"
@@ -2810,8 +2813,8 @@ export function ConfigPanel() {
                           backgroundColor: PORT_COLORS[p.type] ?? "#94A3B8",
                         }}
                       />
-                      <span className="text-slate-300">{p.name}</span>
-                      <span className="text-slate-600 font-mono text-[10px] ml-auto">
+                      <span className="text-[#1A1C21]">{p.name}</span>
+                      <span className="text-[#69707D] font-mono text-[10px] ml-auto">
                         {p.type}
                       </span>
                     </div>
@@ -2824,8 +2827,8 @@ export function ConfigPanel() {
       </div>
 
       {/* Footer */}
-      <div className="p-3 border-t border-slate-700">
-        <div className="text-[10px] text-slate-600 font-mono truncate">
+      <div className="p-3 border-t border-[#E9EDF3]">
+        <div className="text-[10px] text-[#69707D] font-mono truncate">
           ID: {selectedNodeId}
         </div>
       </div>

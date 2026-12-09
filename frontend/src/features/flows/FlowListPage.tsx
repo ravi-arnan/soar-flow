@@ -1,4 +1,5 @@
 import { flowsApi } from "@/api/flows";
+import { Str8FlowLogo } from "@/components/ui/Str8FlowLogo";
 import { useAuthStore } from "@/stores/authStore";
 import { useFlowListStore } from "@/stores/flowListStore";
 import {
@@ -15,16 +16,19 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
-/** Badge colors per (last-execution) status. */
+/** Badge colors per (last-execution) status (OUI/WUI light theme). */
 const STATUS_BADGE: Record<string, string> = {
-  running: "bg-blue-900/50 text-blue-400",
-  completed: "bg-green-900/50 text-green-400",
-  error: "bg-red-900/50 text-red-400",
-  stopped: "bg-amber-900/50 text-amber-400",
+  running: "bg-[#EBF5FB] text-[#006BB4] border border-[#B7D7EE]",
+  completed: "bg-[#E6F5F3] text-[#017D73] border border-[#B3DFDA]",
+  error: "bg-[#FBEAE9] text-[#BD271E] border border-[#E8B8B5]",
+  stopped: "bg-[#FFF7E6] text-[#935E00] border border-[#F4D58D]",
 };
 
 function statusBadgeClass(status: string): string {
-  return STATUS_BADGE[status] ?? "bg-slate-800 text-slate-500";
+  return (
+    STATUS_BADGE[status] ??
+    "bg-[#F5F7FA] text-[#535966] border border-[#D3DAE6]"
+  );
 }
 
 export function FlowListPage() {
@@ -81,7 +85,7 @@ export function FlowListPage() {
       const text = await file.text();
       const data = JSON.parse(text);
       if (!data.flow) {
-        alert("Invalid z8run export file");
+        alert("Invalid str8-flow export file");
         return;
       }
       const result = await flowsApi.import(data);
@@ -90,7 +94,7 @@ export function FlowListPage() {
     } catch (err) {
       console.error("Import failed:", err);
       alert(
-        "Failed to import flow. Make sure the file is a valid z8run export.",
+        "Failed to import flow. Make sure the file is a valid str8-flow export.",
       );
     }
     // Reset input so the same file can be re-imported
@@ -98,7 +102,7 @@ export function FlowListPage() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-950">
+    <div className="min-h-screen bg-[#FAFBFD]">
       {/* Hidden file input for import */}
       <input
         ref={fileInputRef}
@@ -108,42 +112,31 @@ export function FlowListPage() {
         onChange={handleImport}
       />
 
-      {/* Top bar */}
-      <div className="border-b border-slate-800">
-        <div className="max-w-5xl mx-auto px-6 py-4 flex items-center justify-between">
+      {/* Top bar (matches Str8Header) */}
+      <header className="h-12 bg-white border-b border-[#D3DAE6] sticky top-0 z-40">
+        <div className="max-w-6xl mx-auto h-full px-6 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-lg bg-z8-600 flex items-center justify-center">
-              <span className="text-xs font-bold text-white">z8</span>
-            </div>
-            <div>
-              <h1 className="text-lg font-semibold text-slate-100">z8run</h1>
-              <p className="text-xs text-slate-500">Flow Engine</p>
-            </div>
+            <Str8FlowLogo size="sm" subtitle="Workflows" />
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2">
             {user && (
-              <span className="text-xs text-slate-500">{user.email}</span>
+              <span className="text-xs text-[#69707D] mr-1 hidden sm:inline">
+                {user.email}
+              </span>
             )}
             <Link
               to="/vault"
-              className="p-2 text-slate-400 hover:text-slate-200 hover:bg-slate-800 rounded-lg transition-colors"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-[#343741] hover:text-[#006BB4] hover:bg-[#F5F7FA] border border-[#D3DAE6] rounded-[4px] transition-colors"
               title="Credential Vault"
             >
-              <Shield size={16} />
+              <Shield size={14} />
+              <span className="hidden sm:inline">Vault</span>
             </Link>
             <button
               type="button"
-              onClick={logout}
-              className="p-2 text-slate-400 hover:text-slate-200 hover:bg-slate-800 rounded-lg transition-colors"
-              title="Sign out"
-            >
-              <LogOut size={16} />
-            </button>
-            <button
-              type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="flex items-center gap-2 px-3 py-2 text-slate-300 hover:bg-slate-800
-                text-sm rounded-lg transition-colors border border-slate-700"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-[#343741] hover:bg-[#F5F7FA]
+                rounded-[4px] transition-colors border border-[#D3DAE6] bg-white"
               title="Import flow from JSON"
             >
               <Upload size={14} />
@@ -152,48 +145,71 @@ export function FlowListPage() {
             <button
               type="button"
               onClick={() => setShowCreate(true)}
-              className="flex items-center gap-2 px-4 py-2 bg-z8-600 hover:bg-z8-700
-                text-white text-sm font-medium rounded-lg transition-colors"
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-[#006BB4] hover:bg-[#00538C]
+                text-white text-xs font-medium rounded-[4px] transition-colors"
             >
-              <Plus size={16} />
+              <Plus size={14} />
               New Flow
+            </button>
+            <button
+              type="button"
+              onClick={logout}
+              className="p-1.5 text-[#535966] hover:text-[#BD271E] hover:bg-[#F5F7FA] rounded-[4px] transition-colors"
+              title="Sign out"
+            >
+              <LogOut size={15} />
             </button>
           </div>
         </div>
-      </div>
+      </header>
 
       {/* Content */}
-      <div className="max-w-5xl mx-auto px-6 py-8">
+      <div className="max-w-6xl mx-auto px-6 py-6">
+        <div className="flex items-center justify-between mb-5">
+          <div>
+            <h1 className="text-lg font-semibold text-[#1A1C21]">
+              SOAR Workflows
+            </h1>
+            <p className="text-xs text-[#69707D] mt-0.5">
+              Playbook otomasi deteksi malware, phishing, HITL Telegram, dan
+              eskalasi SLA
+            </p>
+          </div>
+          <span className="text-xs text-[#535966] bg-white border border-[#D3DAE6] rounded-[4px] px-2.5 py-1">
+            {flows.length} workflow
+          </span>
+        </div>
+
         {/* Create dialog */}
         {showCreate && (
-          <div className="mb-6 bg-slate-900 border border-slate-700 rounded-lg p-4">
-            <h3 className="text-sm font-medium text-slate-200 mb-3">
+          <div className="mb-5 bg-white border border-[#D3DAE6] rounded-[4px] p-4 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
+            <h3 className="text-sm font-semibold text-[#1A1C21] mb-3">
               Create New Flow
             </h3>
-            <div className="flex gap-3">
+            <div className="flex gap-2.5">
               <input
                 type="text"
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
                 onKeyDown={(e) => e.key === "Enter" && handleCreate()}
                 placeholder="Flow name..."
-                className="flex-1 bg-slate-800 border border-slate-700 rounded-md px-3 py-2
-                  text-sm text-slate-200 placeholder-slate-500 focus:outline-none
-                  focus:border-z8-500"
+                className="flex-1 bg-white border border-[#D3DAE6] rounded-[4px] px-3 py-1.5
+                  text-sm text-[#1A1C21] placeholder-[#8A94A6] focus:outline-none
+                  focus:border-[#006BB4]"
               />
               <button
                 type="button"
                 onClick={handleCreate}
-                className="px-4 py-2 bg-z8-600 hover:bg-z8-700 text-white text-sm
-                  rounded-md transition-colors"
+                className="px-4 py-1.5 bg-[#006BB4] hover:bg-[#00538C] text-white text-sm font-medium
+                  rounded-[4px] transition-colors"
               >
                 Create
               </button>
               <button
                 type="button"
                 onClick={() => setShowCreate(false)}
-                className="px-4 py-2 text-slate-400 hover:bg-slate-800 text-sm
-                  rounded-md transition-colors"
+                className="px-4 py-1.5 text-[#535966] hover:bg-[#F5F7FA] border border-[#D3DAE6] text-sm
+                  rounded-[4px] transition-colors"
               >
                 Cancel
               </button>
@@ -203,34 +219,34 @@ export function FlowListPage() {
 
         {/* Flow list */}
         {loading ? (
-          <div className="text-center text-slate-500 py-20">
+          <div className="text-center text-[#69707D] py-20">
             Loading flows...
           </div>
         ) : flows.length === 0 ? (
-          <div className="text-center py-20">
-            <div className="w-16 h-16 rounded-full bg-slate-800 flex items-center justify-center mx-auto mb-4">
-              <Play size={24} className="text-slate-600" />
+          <div className="text-center py-16 bg-white border border-[#D3DAE6] rounded-[4px]">
+            <div className="w-12 h-12 rounded-full bg-[#F5F7FA] border border-[#E9EDF3] flex items-center justify-center mx-auto mb-3">
+              <Play size={20} className="text-[#69707D]" />
             </div>
-            <h2 className="text-lg font-medium text-slate-300 mb-2">
+            <h2 className="text-base font-semibold text-[#1A1C21] mb-1">
               No flows yet
             </h2>
-            <p className="text-sm text-slate-500 mb-4">
+            <p className="text-xs text-[#69707D] mb-4">
               Create your first flow or import one
             </p>
             <div className="flex items-center justify-center gap-3">
               <button
                 type="button"
                 onClick={() => setShowCreate(true)}
-                className="px-4 py-2 bg-z8-600 hover:bg-z8-700 text-white text-sm
-                  font-medium rounded-lg transition-colors"
+                className="px-4 py-1.5 bg-[#006BB4] hover:bg-[#00538C] text-white text-sm
+                  font-medium rounded-[4px] transition-colors"
               >
                 Create Flow
               </button>
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="flex items-center gap-2 px-4 py-2 text-slate-300 hover:bg-slate-800
-                  text-sm rounded-lg transition-colors border border-slate-700"
+                className="flex items-center gap-2 px-4 py-1.5 text-[#343741] hover:bg-[#F5F7FA]
+                  text-sm rounded-[4px] transition-colors border border-[#D3DAE6]"
               >
                 <Upload size={14} />
                 Import
@@ -238,36 +254,36 @@ export function FlowListPage() {
             </div>
           </div>
         ) : (
-          <div className="grid gap-3">
+          <div className="grid gap-2.5">
             {flows.map((flow) => (
               // Card: a full-cover overlay button handles navigation so the
               // Export/Delete buttons aren't nested inside another button.
               <div
                 key={flow.id}
-                className="relative bg-slate-900 border border-slate-800 hover:border-slate-700
-                  rounded-lg p-4 transition-colors group"
+                className="relative bg-white border border-[#D3DAE6] hover:border-[#006BB4]
+                  rounded-[4px] px-4 py-3.5 transition-colors group shadow-[0_1px_2px_rgba(0,0,0,0.03)]"
               >
                 <button
                   type="button"
                   onClick={() => navigate(`/flow/${flow.id}`)}
                   aria-label={`Open flow ${flow.name}`}
-                  className="absolute inset-0 z-0 rounded-lg cursor-pointer"
+                  className="absolute inset-0 z-0 rounded-[4px] cursor-pointer"
                 />
                 <div className="relative z-10 pointer-events-none flex items-center justify-between">
                   <div>
-                    <h3 className="text-sm font-medium text-slate-200 group-hover:text-white">
+                    <h3 className="text-sm font-semibold text-[#1A1C21] group-hover:text-[#006BB4] transition-colors">
                       {flow.name}
                     </h3>
                     <div className="flex items-center gap-4 mt-1">
-                      <span className="text-xs text-slate-500">
+                      <span className="text-xs text-[#535966]">
                         {flow.nodes} nodes &middot; {flow.edges} edges
                       </span>
-                      <span className="flex items-center gap-1 text-xs text-slate-600">
-                        <Clock size={10} />
+                      <span className="flex items-center gap-1 text-xs text-[#69707D]">
+                        <Clock size={11} />
                         {new Date(flow.updated_at).toLocaleDateString()}
                       </span>
                       {flow.last_run_at && (
-                        <span className="flex items-center gap-1 text-xs text-slate-600">
+                        <span className="flex items-center gap-1 text-xs text-[#69707D]">
                           <Play size={10} />
                           ran {new Date(flow.last_run_at).toLocaleString()}
                         </span>
@@ -276,7 +292,7 @@ export function FlowListPage() {
                   </div>
                   <div className="pointer-events-auto flex items-center gap-2">
                     <span
-                      className={`text-[10px] font-medium px-2 py-0.5 rounded-full ${statusBadgeClass(
+                      className={`text-[11px] font-medium px-2 py-0.5 rounded-[4px] ${statusBadgeClass(
                         flow.status,
                       )}`}
                     >
@@ -285,11 +301,11 @@ export function FlowListPage() {
                     <button
                       type="button"
                       onClick={(e) => handleExport(e, flow.id, flow.name)}
-                      className="p-1.5 hover:bg-slate-800 rounded transition-colors opacity-0
+                      className="p-1.5 hover:bg-[#F5F7FA] rounded-[4px] transition-colors opacity-0
                         group-hover:opacity-100"
                       title="Export flow"
                     >
-                      <Download size={14} className="text-slate-400" />
+                      <Download size={14} className="text-[#535966]" />
                     </button>
                     <button
                       type="button"
@@ -297,10 +313,11 @@ export function FlowListPage() {
                         e.stopPropagation();
                         setDeleteTarget({ id: flow.id, name: flow.name });
                       }}
-                      className="p-1.5 hover:bg-red-900/30 rounded transition-colors opacity-0
+                      className="p-1.5 hover:bg-[#FBEAE9] rounded-[4px] transition-colors opacity-0
                         group-hover:opacity-100"
+                      title="Delete flow"
                     >
-                      <Trash2 size={14} className="text-red-400" />
+                      <Trash2 size={14} className="text-[#BD271E]" />
                     </button>
                   </div>
                 </div>
@@ -312,33 +329,33 @@ export function FlowListPage() {
 
       {/* Delete confirmation modal */}
       {deleteTarget && (
-        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50">
-          <div className="bg-slate-900 border border-slate-700 rounded-lg p-6 max-w-sm w-full mx-4 shadow-xl">
+        <div className="fixed inset-0 bg-black/35 flex items-center justify-center z-50">
+          <div className="bg-white border border-[#D3DAE6] rounded-[4px] p-6 max-w-sm w-full mx-4 shadow-[0_8px_24px_rgba(0,0,0,0.14)]">
             <div className="flex items-center gap-3 mb-4">
-              <div className="w-10 h-10 rounded-full bg-red-900/30 flex items-center justify-center">
-                <AlertTriangle size={20} className="text-red-400" />
+              <div className="w-10 h-10 rounded-full bg-[#FBEAE9] flex items-center justify-center">
+                <AlertTriangle size={20} className="text-[#BD271E]" />
               </div>
               <div>
-                <h3 className="text-sm font-semibold text-slate-200">
+                <h3 className="text-sm font-semibold text-[#1A1C21]">
                   Delete Flow
                 </h3>
-                <p className="text-xs text-slate-400 mt-0.5">
+                <p className="text-xs text-[#69707D] mt-0.5">
                   This action cannot be undone
                 </p>
               </div>
             </div>
-            <p className="text-sm text-slate-300 mb-6">
+            <p className="text-sm text-[#343741] mb-6">
               Are you sure you want to delete{" "}
-              <span className="font-medium text-white">
+              <span className="font-semibold text-[#1A1C21]">
                 "{deleteTarget.name}"
               </span>
               ?
             </p>
-            <div className="flex justify-end gap-3">
+            <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setDeleteTarget(null)}
-                className="px-4 py-2 text-sm text-slate-400 hover:bg-slate-800 rounded-md transition-colors"
+                className="px-4 py-1.5 text-sm text-[#343741] hover:bg-[#F5F7FA] border border-[#D3DAE6] rounded-[4px] transition-colors"
               >
                 Cancel
               </button>
@@ -348,7 +365,7 @@ export function FlowListPage() {
                   deleteFlow(deleteTarget.id);
                   setDeleteTarget(null);
                 }}
-                className="px-4 py-2 text-sm bg-red-600 hover:bg-red-700 text-white rounded-md transition-colors"
+                className="px-4 py-1.5 text-sm font-medium bg-[#BD271E] hover:bg-[#9E1F18] text-white rounded-[4px] transition-colors"
               >
                 Delete
               </button>

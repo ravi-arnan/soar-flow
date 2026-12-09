@@ -98,46 +98,46 @@ function getLanguageExtension(lang: CodeLanguage) {
   }
 }
 
-/** Dark theme matching z8run's slate color palette */
+/** Light theme matching str8-flow's OUI/WUI palette */
 const z8Theme = EditorView.theme(
   {
     "&": {
-      backgroundColor: "rgb(30 41 59)", // slate-800
-      color: "rgb(226 232 240)", // slate-200
+      backgroundColor: "#FFFFFF",
+      color: "#1A1C21",
       fontSize: "12px",
-      borderRadius: "0 0 6px 6px",
-      border: "1px solid rgb(51 65 85)", // slate-700
+      borderRadius: "0 0 4px 4px",
+      border: "1px solid #D3DAE6",
       borderTop: "none",
     },
     ".cm-content": {
       fontFamily:
-        'ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace',
+        '"JetBrains Mono", "SFMono-Regular", Menlo, Monaco, Consolas, monospace',
       padding: "8px 0",
-      caretColor: "rgb(129 140 248)", // indigo-400
+      caretColor: "#006BB4",
     },
     ".cm-cursor": {
-      borderLeftColor: "rgb(129 140 248)",
+      borderLeftColor: "#006BB4",
     },
     "&.cm-focused .cm-cursor": {
-      borderLeftColor: "rgb(129 140 248)",
+      borderLeftColor: "#006BB4",
     },
     ".cm-activeLine": {
-      backgroundColor: "rgba(51, 65, 85, 0.5)", // slate-700/50
+      backgroundColor: "rgba(235, 245, 251, 0.7)",
     },
     ".cm-selectionBackground": {
-      backgroundColor: "rgba(99, 102, 241, 0.3) !important", // indigo-500/30
+      backgroundColor: "rgba(0, 107, 180, 0.18) !important",
     },
     "&.cm-focused .cm-selectionBackground": {
-      backgroundColor: "rgba(99, 102, 241, 0.3) !important",
+      backgroundColor: "rgba(0, 107, 180, 0.18) !important",
     },
     ".cm-gutters": {
-      backgroundColor: "rgb(30 41 59)", // slate-800
-      color: "rgb(100 116 139)", // slate-500
+      backgroundColor: "#F5F7FA",
+      color: "#69707D",
       border: "none",
-      borderRight: "1px solid rgb(51 65 85)",
+      borderRight: "1px solid #E9EDF3",
     },
     ".cm-activeLineGutter": {
-      backgroundColor: "rgba(51, 65, 85, 0.5)",
+      backgroundColor: "#EBF5FB",
     },
     ".cm-lineNumbers .cm-gutterElement": {
       padding: "0 8px 0 4px",
@@ -147,52 +147,52 @@ const z8Theme = EditorView.theme(
       overflow: "auto",
     },
     ".cm-matchingBracket": {
-      backgroundColor: "rgba(99, 102, 241, 0.25)",
-      color: "rgb(199 210 254) !important", // indigo-200
+      backgroundColor: "rgba(0, 107, 180, 0.14)",
+      color: "#006BB4 !important",
     },
   },
-  { dark: true },
+  { dark: false },
 );
 
-/** Fullscreen theme - same palette but with larger font and no border-radius */
+/** Fullscreen theme - same light palette with larger font and no border-radius */
 const z8ThemeFullscreen = EditorView.theme(
   {
     "&": {
-      backgroundColor: "rgb(30 41 59)",
-      color: "rgb(226 232 240)",
+      backgroundColor: "#FFFFFF",
+      color: "#1A1C21",
       fontSize: "14px",
       borderRadius: "0",
       border: "none",
     },
     ".cm-content": {
       fontFamily:
-        'ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace',
+        '"JetBrains Mono", "SFMono-Regular", Menlo, Monaco, Consolas, monospace',
       padding: "12px 0",
-      caretColor: "rgb(129 140 248)",
+      caretColor: "#006BB4",
     },
     ".cm-cursor": {
-      borderLeftColor: "rgb(129 140 248)",
+      borderLeftColor: "#006BB4",
     },
     "&.cm-focused .cm-cursor": {
-      borderLeftColor: "rgb(129 140 248)",
+      borderLeftColor: "#006BB4",
     },
     ".cm-activeLine": {
-      backgroundColor: "rgba(51, 65, 85, 0.5)",
+      backgroundColor: "rgba(235, 245, 251, 0.7)",
     },
     ".cm-selectionBackground": {
-      backgroundColor: "rgba(99, 102, 241, 0.3) !important",
+      backgroundColor: "rgba(0, 107, 180, 0.18) !important",
     },
     "&.cm-focused .cm-selectionBackground": {
-      backgroundColor: "rgba(99, 102, 241, 0.3) !important",
+      backgroundColor: "rgba(0, 107, 180, 0.18) !important",
     },
     ".cm-gutters": {
-      backgroundColor: "rgb(15 23 42)", // slate-950
-      color: "rgb(100 116 139)",
+      backgroundColor: "#F5F7FA",
+      color: "#69707D",
       border: "none",
-      borderRight: "1px solid rgb(51 65 85)",
+      borderRight: "1px solid #E9EDF3",
     },
     ".cm-activeLineGutter": {
-      backgroundColor: "rgba(51, 65, 85, 0.5)",
+      backgroundColor: "#EBF5FB",
     },
     ".cm-lineNumbers .cm-gutterElement": {
       padding: "0 12px 0 8px",
@@ -202,11 +202,11 @@ const z8ThemeFullscreen = EditorView.theme(
       overflow: "auto",
     },
     ".cm-matchingBracket": {
-      backgroundColor: "rgba(99, 102, 241, 0.25)",
-      color: "rgb(199 210 254) !important",
+      backgroundColor: "rgba(0, 107, 180, 0.14)",
+      color: "#006BB4 !important",
     },
   },
-  { dark: true },
+  { dark: false },
 );
 
 /* ─── SVG icon paths ─── */
@@ -243,7 +243,7 @@ const BoltIcon = () => (
   <svg
     viewBox="0 0 16 16"
     fill="none"
-    className="w-3.5 h-3.5 text-slate-500"
+    className="w-3.5 h-3.5 text-[#535966]"
     aria-hidden="true"
   >
     <path
@@ -272,18 +272,17 @@ function LanguageBar({
 }) {
   return (
     <div
-      className={`flex items-center justify-between px-2 py-1.5 ${className ?? ""}`}
-      style={{ backgroundColor: "rgb(15 23 42)" }}
+      className={`flex items-center justify-between px-2 py-1.5 bg-[#F5F7FA] ${className ?? ""}`}
     >
       <div className="flex items-center gap-2">
         <BoltIcon />
         <select
           value={language}
           onChange={(e) => onLanguageChange(e.target.value as CodeLanguage)}
-          className="bg-transparent text-[11px] text-slate-300 border-none outline-none
-            cursor-pointer hover:text-white transition-colors appearance-none pr-4"
+          className="bg-transparent text-[11px] font-medium text-[#343741] border-none outline-none
+            cursor-pointer hover:text-[#006BB4] transition-colors appearance-none pr-4"
           style={{
-            backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M3 5l3 3 3-3' fill='none' stroke='%2394a3b8' stroke-width='1.5'/%3E%3C/svg%3E")`,
+            backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M3 5l3 3 3-3' fill='none' stroke='%23535966' stroke-width='1.5'/%3E%3C/svg%3E")`,
             backgroundRepeat: "no-repeat",
             backgroundPosition: "right center",
           }}
@@ -292,7 +291,7 @@ function LanguageBar({
             <option
               key={l.value}
               value={l.value}
-              className="bg-slate-800 text-slate-200"
+              className="bg-white text-[#1A1C21]"
             >
               {l.label}
             </option>
@@ -310,8 +309,8 @@ function LanguageBar({
               onLanguageChange(detected);
             }
           }}
-          className="text-[10px] text-slate-600 hover:text-slate-400 transition-colors px-1.5 py-0.5
-            hover:bg-slate-800 rounded"
+          className="text-[10px] text-[#69707D] hover:text-[#006BB4] transition-colors px-1.5 py-0.5
+            hover:bg-[#E9EDF3] rounded-[4px]"
           title="Auto-detect language"
         >
           detect
@@ -369,21 +368,15 @@ function FullscreenEditor({
   const charCount = code.length;
 
   return createPortal(
-    <div
-      className="fixed inset-0 z-[9999] flex flex-col"
-      style={{ backgroundColor: "rgba(2, 6, 23, 0.92)" }}
-    >
+    <div className="fixed inset-0 z-[9999] flex flex-col bg-white">
       {/* Top bar */}
-      <div
-        className="flex items-center justify-between px-4 py-2 border-b border-slate-700"
-        style={{ backgroundColor: "rgb(15 23 42)" }}
-      >
+      <div className="flex items-center justify-between px-4 py-2 border-b border-[#D3DAE6] bg-white">
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-2">
             <svg
               viewBox="0 0 16 16"
               fill="none"
-              className="w-4 h-4 text-indigo-400"
+              className="w-4 h-4 text-[#006BB4]"
               aria-hidden="true"
             >
               <path
@@ -394,7 +387,7 @@ function FullscreenEditor({
                 strokeLinejoin="round"
               />
             </svg>
-            <span className="text-sm font-medium text-slate-200">
+            <span className="text-sm font-semibold text-[#1A1C21]">
               {nodeLabel ? `${nodeLabel} - Code Editor` : "Code Editor"}
             </span>
           </div>
@@ -404,12 +397,12 @@ function FullscreenEditor({
           <button
             type="button"
             onClick={onClose}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-slate-400 hover:text-white
-              bg-slate-800 hover:bg-slate-700 rounded-md transition-colors border border-slate-700"
+            className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-[#343741] hover:text-[#1A1C21]
+              bg-[#F5F7FA] hover:bg-[#E9EDF3] rounded-[4px] transition-colors border border-[#D3DAE6]"
           >
             <ShrinkIcon />
             <span>Minimize</span>
-            <kbd className="ml-1 text-[10px] text-slate-600 bg-slate-900 px-1 py-0.5 rounded">
+            <kbd className="ml-1 text-[10px] text-[#535966] bg-white border border-[#D3DAE6] px-1 py-0.5 rounded-[3px]">
               Esc
             </kbd>
           </button>
@@ -421,11 +414,11 @@ function FullscreenEditor({
         language={language}
         code={code}
         onLanguageChange={onLanguageChange}
-        className="border-b border-slate-800 px-4"
+        className="border-b border-[#E9EDF3] px-4"
       />
 
       {/* Editor area - fills remaining space */}
-      <div className="flex-1 overflow-hidden">
+      <div className="flex-1 overflow-hidden bg-white">
         <CodeMirror
           value={code}
           onChange={handleChange}
@@ -448,10 +441,7 @@ function FullscreenEditor({
       </div>
 
       {/* Status bar */}
-      <div
-        className="flex items-center justify-between px-4 py-1.5 border-t border-slate-700 text-[10px] text-slate-500"
-        style={{ backgroundColor: "rgb(15 23 42)" }}
-      >
+      <div className="flex items-center justify-between px-4 py-1.5 border-t border-[#D3DAE6] bg-[#F5F7FA] text-[10px] text-[#535966]">
         <div className="flex items-center gap-4">
           <span>
             {CODE_LANGUAGES.find((l) => l.value === language)?.label ??
@@ -462,7 +452,7 @@ function FullscreenEditor({
           </span>
           <span>{charCount} chars</span>
         </div>
-        <span className="text-slate-600">Ctrl+F to search · Esc to close</span>
+        <span className="text-[#69707D]">Ctrl+F to search · Esc to close</span>
       </div>
     </div>,
     document.body,
@@ -518,19 +508,19 @@ export function CodeEditor({
 
   return (
     <>
-      <div className="rounded-md overflow-hidden">
+      <div className="rounded-[4px] overflow-hidden">
         {/* Language selector bar with expand button */}
         <LanguageBar
           language={language}
           code={code}
           onLanguageChange={onLanguageChange}
-          className="border border-slate-700 rounded-t-md"
+          className="border border-[#D3DAE6] rounded-t-[4px]"
           rightContent={
             <button
               type="button"
               onClick={() => setIsFullscreen(true)}
-              className="text-slate-600 hover:text-slate-300 transition-colors p-1
-                hover:bg-slate-800 rounded"
+              className="text-[#69707D] hover:text-[#006BB4] transition-colors p-1
+                hover:bg-[#E9EDF3] rounded-[4px]"
               title="Expand editor"
             >
               <ExpandIcon />

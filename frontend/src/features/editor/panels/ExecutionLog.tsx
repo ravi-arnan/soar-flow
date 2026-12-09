@@ -49,7 +49,7 @@ function formatPreview(value: unknown): string {
 const EVENT_CONFIG: Record<string, EventDisplay> = {
   routes_registered: {
     icon: Globe,
-    color: "text-purple-400",
+    color: "text-[#6E44FF]",
     label: "ROUTES",
     detail: (e, _r) => {
       const routes = (e as unknown as Record<string, unknown>).routes as
@@ -62,33 +62,33 @@ const EVENT_CONFIG: Record<string, EventDisplay> = {
   },
   flow_started: {
     icon: Play,
-    color: "text-blue-400",
+    color: "text-[#006BB4]",
     label: "FLOW START",
     detail: (_e, _r) => "Flow execution started",
   },
   flow_completed: {
     icon: CheckCircle2,
-    color: "text-green-400",
+    color: "text-[#017D73]",
     label: "FLOW DONE",
     detail: (e, _r) =>
       `Flow completed successfully${e.duration_ms != null ? ` in ${e.duration_ms}ms` : ""}`,
   },
   flow_error: {
     icon: XCircle,
-    color: "text-red-400",
+    color: "text-[#BD271E]",
     label: "FLOW ERROR",
     detail: (e, _r) => `Flow failed: ${e.error ?? "Unknown error"}`,
   },
   flow_stopped: {
     icon: XCircle,
-    color: "text-amber-400",
+    color: "text-[#935E00]",
     label: "FLOW STOPPED",
     detail: (e, _r) =>
       `Flow stopped${e.duration_ms != null ? ` after ${e.duration_ms}ms` : ""}`,
   },
   node_started: {
     icon: Zap,
-    color: "text-cyan-400",
+    color: "text-[#006BB4]",
     label: "NODE START",
     detail: (e, resolve) => {
       const info = e.node_id ? resolve(e.node_id) : undefined;
@@ -99,7 +99,7 @@ const EVENT_CONFIG: Record<string, EventDisplay> = {
   },
   node_completed: {
     icon: CheckCircle2,
-    color: "text-emerald-400",
+    color: "text-[#017D73]",
     label: "NODE DONE",
     detail: (e, resolve) => {
       const info = e.node_id ? resolve(e.node_id) : undefined;
@@ -114,7 +114,7 @@ const EVENT_CONFIG: Record<string, EventDisplay> = {
   },
   node_skipped: {
     icon: SkipForward,
-    color: "text-slate-500",
+    color: "text-[#69707D]",
     label: "SKIPPED",
     detail: (e, resolve) => {
       const info = e.node_id ? resolve(e.node_id) : undefined;
@@ -125,7 +125,7 @@ const EVENT_CONFIG: Record<string, EventDisplay> = {
   },
   node_error: {
     icon: XCircle,
-    color: "text-red-400",
+    color: "text-[#BD271E]",
     label: "NODE ERROR",
     detail: (e, resolve) => {
       const info = e.node_id ? resolve(e.node_id) : undefined;
@@ -137,7 +137,7 @@ const EVENT_CONFIG: Record<string, EventDisplay> = {
   },
   message_sent: {
     icon: ArrowRight,
-    color: "text-slate-400",
+    color: "text-[#535966]",
     label: "MSG SENT",
     detail: (e, resolve) => {
       const from = e.from_node ? resolve(e.from_node) : undefined;
@@ -149,7 +149,7 @@ const EVENT_CONFIG: Record<string, EventDisplay> = {
   },
   stream_chunk: {
     icon: MessageSquare,
-    color: "text-purple-400",
+    color: "text-[#6E44FF]",
     label: "STREAM",
     detail: (e, resolve) => {
       const info = e.node_id ? resolve(e.node_id) : undefined;
@@ -165,7 +165,7 @@ const EVENT_CONFIG: Record<string, EventDisplay> = {
 
 const DEFAULT_EVENT: EventDisplay = {
   icon: AlertTriangle,
-  color: "text-slate-500",
+  color: "text-[#69707D]",
   label: "EVENT",
   detail: (e) => e.type,
 };
@@ -190,9 +190,9 @@ function LogEntry({
   });
 
   return (
-    <div className="border-b border-slate-900/30">
+    <div className="border-b border-[#E9EDF3]">
       <div
-        className={`flex items-start gap-2 px-3 py-1 hover:bg-slate-900/50 ${
+        className={`flex items-start gap-2 px-3 py-1 hover:bg-[#F5F7FA] ${
           hasPayload ? "cursor-pointer" : ""
         }`}
         onClick={hasPayload ? () => setOpen(!open) : undefined}
@@ -206,9 +206,9 @@ function LogEntry({
         role={hasPayload ? "button" : undefined}
         tabIndex={hasPayload ? 0 : undefined}
       >
-        <span className="text-slate-600 shrink-0 w-[72px]">{time}</span>
+        <span className="text-[#69707D] shrink-0 w-[72px]">{time}</span>
         {hasPayload ? (
-          <span className="shrink-0 mt-0.5 text-slate-600">
+          <span className="shrink-0 mt-0.5 text-[#69707D]">
             {open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
           </span>
         ) : (
@@ -217,15 +217,15 @@ function LogEntry({
         <span className={`${cfg.color} shrink-0 w-[88px] font-semibold`}>
           {cfg.label}
         </span>
-        <span className="text-slate-300 truncate flex-1">{detail}</span>
+        <span className="text-[#1A1C21] truncate flex-1">{detail}</span>
         {hasPayload && !open && (
-          <span className="text-slate-600 truncate max-w-[300px] text-[10px]">
+          <span className="text-[#69707D] truncate max-w-[300px] text-[10px]">
             {formatPreview(payload)}
           </span>
         )}
       </div>
       {hasPayload && open && (
-        <pre className="mx-3 mb-1 ml-[172px] px-2 py-1.5 bg-slate-900 rounded text-[10px] text-amber-300/80 overflow-x-auto max-h-32 whitespace-pre-wrap break-all">
+        <pre className="mx-3 mb-1.5 ml-[172px] px-2.5 py-1.5 bg-[#F5F7FA] border border-[#E9EDF3] rounded-[4px] text-[10px] text-[#343741] overflow-x-auto max-h-32 whitespace-pre-wrap break-all">
           {JSON.stringify(payload, null, 2)}
         </pre>
       )}
@@ -295,34 +295,34 @@ export function ExecutionLog() {
   if (logs.length === 0) return null;
 
   return (
-    <div className="border-t border-slate-700 bg-slate-950 flex flex-col">
+    <div className="border-t border-[#D3DAE6] bg-white flex flex-col">
       {/* Drag handle to resize */}
       {expanded && (
         <div
           onMouseDown={onDragStart}
-          className="h-1 cursor-ns-resize hover:bg-z8-500/40 transition-colors bg-transparent shrink-0"
+          className="h-1 cursor-ns-resize hover:bg-[#006BB4]/30 transition-colors bg-transparent shrink-0"
           title="Drag to resize"
         />
       )}
 
       {/* Header */}
-      <div className="flex items-center justify-between px-3 py-1.5 bg-slate-900 border-b border-slate-800 shrink-0">
+      <div className="flex items-center justify-between px-3 py-1.5 bg-[#F5F7FA] border-b border-[#E9EDF3] shrink-0">
         <button
           type="button"
           onClick={() => setExpanded(!expanded)}
-          className="flex items-center gap-2 text-xs text-slate-400 hover:text-slate-200 transition-colors"
+          className="flex items-center gap-2 text-xs text-[#343741] hover:text-[#006BB4] transition-colors"
         >
           {expanded ? <ChevronDown size={12} /> : <ChevronUp size={12} />}
-          <span className="font-medium">Execution Log</span>
-          <span className="text-slate-600">({logs.length})</span>
+          <span className="font-semibold">Execution Log</span>
+          <span className="text-[#69707D]">({logs.length})</span>
         </button>
         <button
           type="button"
           onClick={clearLogs}
-          className="p-1 hover:bg-slate-800 rounded transition-colors"
+          className="p-1 hover:bg-[#E9EDF3] rounded-[4px] transition-colors"
           title="Clear logs"
         >
-          <Trash2 size={12} className="text-slate-500" />
+          <Trash2 size={12} className="text-[#535966]" />
         </button>
       </div>
 
@@ -330,7 +330,7 @@ export function ExecutionLog() {
       {expanded && (
         <div
           ref={scrollRef}
-          className="overflow-y-auto font-mono text-[11px]"
+          className="overflow-y-auto font-mono text-[11px] bg-white"
           style={{ height }}
         >
           {logs.map((entry) => (

@@ -1,5 +1,6 @@
 import { vaultApi } from "@/api/vault";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { Str8FlowLogo } from "@/components/ui/Str8FlowLogo";
 import { generateRandomSecret } from "@/lib/crypto";
 import { useAuthStore } from "@/stores/authStore";
 import {
@@ -135,56 +136,50 @@ export function VaultPage() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-950">
-      {/* Top bar */}
-      <div className="border-b border-slate-800">
-        <div className="max-w-5xl mx-auto px-6 py-4 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-lg bg-z8-600 flex items-center justify-center">
-              <span className="text-xs font-bold text-white">z8</span>
-            </div>
-            <div>
-              <h1 className="text-lg font-semibold text-slate-100">z8run</h1>
-              <p className="text-xs text-slate-500">Credential Vault</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-3">
+    <div className="min-h-screen bg-[#FAFBFD]">
+      {/* Top bar (matches Str8Header) */}
+      <header className="h-12 bg-white border-b border-[#D3DAE6] sticky top-0 z-40">
+        <div className="max-w-6xl mx-auto h-full px-6 flex items-center justify-between">
+          <Str8FlowLogo size="sm" subtitle="Credential Vault" />
+          <div className="flex items-center gap-2">
             {user && (
-              <span className="text-xs text-slate-500">{user.email}</span>
+              <span className="text-xs text-[#69707D] mr-1 hidden sm:inline">
+                {user.email}
+              </span>
             )}
             <button
               type="button"
               onClick={() => navigate("/")}
-              className="px-3 py-2 text-slate-300 hover:bg-slate-800 text-sm rounded-lg transition-colors border border-slate-700"
+              className="px-3 py-1.5 text-[#343741] hover:bg-[#F5F7FA] text-xs font-medium rounded-[4px] transition-colors border border-[#D3DAE6] bg-white"
               title="Back to flows"
             >
-              Back
+              Back to Flows
             </button>
             <button
               type="button"
               onClick={logout}
-              className="p-2 text-slate-400 hover:text-slate-200 hover:bg-slate-800 rounded-lg transition-colors"
+              className="p-1.5 text-[#535966] hover:text-[#BD271E] hover:bg-[#F5F7FA] rounded-[4px] transition-colors"
               title="Sign out"
             >
-              <LogOut size={16} />
+              <LogOut size={15} />
             </button>
           </div>
         </div>
-      </div>
+      </header>
 
       {/* Content */}
-      <div className="max-w-5xl mx-auto px-6 py-8">
+      <div className="max-w-6xl mx-auto px-6 py-6">
         {/* Header */}
         <div className="flex items-center justify-between mb-6">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-lg bg-slate-800 flex items-center justify-center">
-              <Shield size={20} className="text-slate-400" />
+            <div className="w-9 h-9 rounded-[4px] bg-[#EBF5FB] border border-[#B7D7EE] flex items-center justify-center">
+              <Shield size={18} className="text-[#006BB4]" />
             </div>
             <div>
-              <h2 className="text-xl font-semibold text-slate-100">
+              <h2 className="text-lg font-semibold text-[#1A1C21]">
                 Credential Vault
               </h2>
-              <p className="text-xs text-slate-500 mt-1">
+              <p className="text-xs text-[#69707D] mt-0.5">
                 Securely store and manage API keys and secrets (AES-256-GCM
                 encrypted)
               </p>
@@ -193,38 +188,38 @@ export function VaultPage() {
           <button
             type="button"
             onClick={() => setShowAddForm(true)}
-            className="flex items-center gap-2 px-4 py-2 bg-z8-600 hover:bg-z8-700
-              text-white text-sm font-medium rounded-lg transition-colors"
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-[#006BB4] hover:bg-[#00538C]
+              text-white text-xs font-medium rounded-[4px] transition-colors"
           >
-            <Plus size={16} />
+            <Plus size={14} />
             Add Secret
           </button>
         </div>
 
         {/* Error banner */}
         {error && (
-          <div className="mb-6 bg-red-900/20 border border-red-700 rounded-lg p-4 flex items-start gap-3">
+          <div className="mb-6 bg-[#FBEAE9] border border-[#E8B8B5] rounded-[4px] p-4 flex items-start gap-3">
             <AlertTriangle
               size={16}
-              className="text-red-400 mt-0.5 flex-shrink-0"
+              className="text-[#BD271E] mt-0.5 flex-shrink-0"
             />
             <div>
-              <p className="text-sm text-red-300">{error}</p>
+              <p className="text-sm text-[#BD271E]">{error}</p>
             </div>
           </div>
         )}
 
         {/* Add credential form */}
         {showAddForm && (
-          <div className="mb-6 bg-slate-900 border border-slate-700 rounded-lg p-6">
-            <h3 className="text-sm font-medium text-slate-200 mb-4">
+          <div className="mb-6 bg-white border border-[#D3DAE6] rounded-[4px] p-6 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
+            <h3 className="text-sm font-semibold text-[#1A1C21] mb-4">
               Add New Credential
             </h3>
             <div className="space-y-4">
               <div>
                 <label
                   htmlFor="vault-key"
-                  className="block text-xs font-medium text-slate-400 mb-2"
+                  className="block text-xs font-medium text-[#343741] mb-1.5"
                 >
                   Key Name
                 </label>
@@ -237,15 +232,15 @@ export function VaultPage() {
                     e.key === "Enter" && !e.shiftKey && handleStore()
                   }
                   placeholder="e.g., openai_api_key"
-                  className="w-full bg-slate-800 border border-slate-700 rounded-md px-3 py-2
-                    text-sm text-slate-200 placeholder-slate-500 focus:outline-none
-                    focus:border-z8-500"
+                  className="w-full bg-white border border-[#D3DAE6] rounded-[4px] px-3 py-2
+                    text-sm text-[#1A1C21] placeholder-[#8A94A6] focus:outline-none
+                    focus:border-[#006BB4]"
                 />
               </div>
               <div>
                 <label
                   htmlFor="vault-value"
-                  className="block text-xs font-medium text-slate-400 mb-2"
+                  className="block text-xs font-medium text-[#343741] mb-1.5"
                 >
                   Secret Value
                 </label>
@@ -254,23 +249,23 @@ export function VaultPage() {
                   value={newValue}
                   onChange={(e) => setNewValue(e.target.value)}
                   placeholder="Your API key or secret..."
-                  className="w-full bg-slate-800 border border-slate-700 rounded-md px-3 py-2
-                    text-sm text-slate-200 placeholder-slate-500 focus:outline-none
-                    focus:border-z8-500 font-mono resize-none"
+                  className="w-full bg-white border border-[#D3DAE6] rounded-[4px] px-3 py-2
+                    text-sm text-[#1A1C21] placeholder-[#8A94A6] focus:outline-none
+                    focus:border-[#006BB4] font-mono resize-none"
                   rows={3}
                 />
                 <button
                   type="button"
                   onClick={() => setNewValue(generateRandomSecret())}
-                  className="mt-2 flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-700
-                    text-slate-300 text-xs rounded-md transition-colors border border-slate-700"
+                  className="mt-2 flex items-center gap-1.5 px-3 py-1.5 bg-[#F5F7FA] hover:bg-[#E9EDF3]
+                    text-[#343741] text-xs rounded-[4px] transition-colors border border-[#D3DAE6]"
                   title="Generate random 256-bit secret"
                 >
                   <Dices size={14} />
                   Generate Random Secret
                 </button>
               </div>
-              <div className="flex gap-3 justify-end">
+              <div className="flex gap-2 justify-end">
                 <button
                   type="button"
                   onClick={() => {
@@ -279,8 +274,8 @@ export function VaultPage() {
                     setNewValue("");
                     setError(null);
                   }}
-                  className="px-4 py-2 text-slate-400 hover:bg-slate-800 text-sm
-                    rounded-md transition-colors"
+                  className="px-4 py-1.5 text-[#343741] hover:bg-[#F5F7FA] border border-[#D3DAE6] text-sm
+                    rounded-[4px] transition-colors"
                 >
                   Cancel
                 </button>
@@ -288,9 +283,9 @@ export function VaultPage() {
                   type="button"
                   onClick={handleStore}
                   disabled={saving || !newKey.trim() || !newValue.trim()}
-                  className="flex items-center gap-2 px-4 py-2 bg-z8-600 hover:bg-z8-700
-                    disabled:bg-slate-700 disabled:cursor-not-allowed text-white text-sm
-                    rounded-md transition-colors"
+                  className="flex items-center gap-2 px-4 py-1.5 bg-[#006BB4] hover:bg-[#00538C]
+                    disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-medium
+                    rounded-[4px] transition-colors"
                 >
                   {saving && <Loader2 size={14} className="animate-spin" />}
                   Save
@@ -302,33 +297,33 @@ export function VaultPage() {
 
         {/* Credentials list */}
         {loading ? (
-          <div className="text-center text-slate-500 py-20">
+          <div className="text-center text-[#69707D] py-20">
             <Loader2 size={24} className="animate-spin mx-auto mb-3" />
             <p>Loading credentials...</p>
           </div>
         ) : keys.length === 0 ? (
-          <div className="text-center py-20">
-            <div className="w-16 h-16 rounded-full bg-slate-800 flex items-center justify-center mx-auto mb-4">
-              <Shield size={24} className="text-slate-600" />
+          <div className="text-center py-16 bg-white border border-[#D3DAE6] rounded-[4px]">
+            <div className="w-12 h-12 rounded-full bg-[#F5F7FA] border border-[#E9EDF3] flex items-center justify-center mx-auto mb-3">
+              <Shield size={20} className="text-[#69707D]" />
             </div>
-            <h3 className="text-lg font-medium text-slate-300 mb-2">
+            <h3 className="text-base font-semibold text-[#1A1C21] mb-1">
               No secrets yet
             </h3>
-            <p className="text-sm text-slate-500 mb-4">
+            <p className="text-xs text-[#69707D] mb-4">
               Add your first API key or secret
             </p>
             <button
               type="button"
               onClick={() => setShowAddForm(true)}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-z8-600 hover:bg-z8-700
-                text-white text-sm font-medium rounded-lg transition-colors"
+              className="inline-flex items-center gap-2 px-4 py-1.5 bg-[#006BB4] hover:bg-[#00538C]
+                text-white text-sm font-medium rounded-[4px] transition-colors"
             >
               <Plus size={14} />
               Add Secret
             </button>
           </div>
         ) : (
-          <div className="space-y-2">
+          <div className="space-y-2.5">
             {keys.map((key) => {
               const isVisible = visibleKeys.has(key);
               const value = revealedValues[key];
@@ -337,25 +332,25 @@ export function VaultPage() {
               return (
                 <div
                   key={key}
-                  className="bg-slate-900 border border-slate-800 hover:border-slate-700
-                    rounded-lg p-4 transition-colors group"
+                  className="bg-white border border-[#D3DAE6] hover:border-[#006BB4]
+                    rounded-[4px] p-4 transition-colors group shadow-[0_1px_2px_rgba(0,0,0,0.03)]"
                 >
                   <div className="flex items-center justify-between">
                     <div className="flex-1 min-w-0">
-                      <h4 className="text-sm font-medium text-slate-200 group-hover:text-white break-all">
+                      <h4 className="text-sm font-semibold text-[#1A1C21] break-all">
                         {key}
                       </h4>
                       <div className="mt-2">
                         {isVisible && value ? (
                           <code
-                            className="text-xs bg-slate-800 text-slate-300 px-2 py-1 rounded
+                            className="text-xs bg-[#F5F7FA] border border-[#E9EDF3] text-[#1A1C21] px-2.5 py-1 rounded-[4px]
                             block break-all max-w-lg overflow-x-auto font-mono"
                           >
                             {value}
                           </code>
                         ) : (
                           <code
-                            className="text-xs bg-slate-800 text-slate-600 px-2 py-1 rounded
+                            className="text-xs bg-[#F5F7FA] border border-[#E9EDF3] text-[#69707D] px-2.5 py-1 rounded-[4px]
                             block font-mono"
                           >
                             ••••••••••••••••
@@ -363,12 +358,12 @@ export function VaultPage() {
                         )}
                       </div>
                     </div>
-                    <div className="flex items-center gap-2 ml-4 flex-shrink-0">
+                    <div className="flex items-center gap-1.5 ml-4 flex-shrink-0">
                       <button
                         type="button"
                         onClick={() => toggleReveal(key)}
-                        className="p-2 text-slate-400 hover:text-slate-200 hover:bg-slate-800
-                          rounded transition-colors opacity-0 group-hover:opacity-100"
+                        className="p-2 text-[#535966] hover:text-[#006BB4] hover:bg-[#F5F7FA]
+                          rounded-[4px] transition-colors opacity-0 group-hover:opacity-100"
                         title={isVisible ? "Hide" : "Reveal"}
                       >
                         {isVisible ? <EyeOff size={16} /> : <Eye size={16} />}
@@ -376,22 +371,22 @@ export function VaultPage() {
                       <button
                         type="button"
                         onClick={() => copyToClipboard(key)}
-                        className="p-2 text-slate-400 hover:text-slate-200 hover:bg-slate-800
-                          rounded transition-colors opacity-0 group-hover:opacity-100"
+                        className="p-2 text-[#535966] hover:text-[#006BB4] hover:bg-[#F5F7FA]
+                          rounded-[4px] transition-colors opacity-0 group-hover:opacity-100"
                         title="Copy to clipboard"
                       >
                         <Copy
                           size={16}
                           className={
-                            isCopied ? "text-green-400" : "text-slate-400"
+                            isCopied ? "text-[#017D73]" : "text-[#535966]"
                           }
                         />
                       </button>
                       <button
                         type="button"
                         onClick={() => setDeleteTarget(key)}
-                        className="p-2 text-slate-400 hover:text-red-400 hover:bg-red-900/30
-                          rounded transition-colors opacity-0 group-hover:opacity-100"
+                        className="p-2 text-[#535966] hover:text-[#BD271E] hover:bg-[#FBEAE9]
+                          rounded-[4px] transition-colors opacity-0 group-hover:opacity-100"
                         title="Delete"
                       >
                         <Trash2 size={16} />
@@ -415,7 +410,7 @@ export function VaultPage() {
         onCancel={() => setDeleteTarget(null)}
       >
         Are you sure you want to delete{" "}
-        <span className="font-medium text-white">"{deleteTarget}"</span>?
+        <span className="font-semibold text-[#1A1C21]">"{deleteTarget}"</span>?
       </ConfirmDialog>
     </div>
   );

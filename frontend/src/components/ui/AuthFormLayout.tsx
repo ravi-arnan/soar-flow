@@ -1,3 +1,4 @@
+import { Str8FlowLogo } from "@/components/ui/Str8FlowLogo";
 import { Loader2 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
@@ -36,25 +37,24 @@ export function AuthFormLayout({
   footerLinkTo,
 }: AuthFormLayoutProps) {
   return (
-    <div className="min-h-screen bg-slate-950 flex items-center justify-center">
+    <div className="min-h-screen bg-[#FAFBFD] flex items-center justify-center">
       <div className="w-full max-w-sm mx-4">
         {/* Logo */}
-        <div className="flex items-center justify-center gap-3 mb-8">
-          <div className="w-10 h-10 rounded-lg bg-z8-600 flex items-center justify-center">
-            <span className="text-sm font-bold text-white">z8</span>
-          </div>
-          <div>
-            <h1 className="text-xl font-semibold text-slate-100">z8run</h1>
-            <p className="text-xs text-slate-500">Flow Engine</p>
-          </div>
+        <div className="flex flex-col items-center justify-center gap-2 mb-6">
+          <Str8FlowLogo size="lg" />
+          <p className="text-xs text-[#69707D]">
+            SOAR Workflow Orchestration Engine
+          </p>
         </div>
 
         {/* Form card */}
-        <div className="bg-slate-900 border border-slate-800 rounded-lg p-6">
-          <h2 className="text-lg font-medium text-slate-200 mb-6">{title}</h2>
+        <div className="bg-white border border-[#D3DAE6] rounded-[4px] p-6 shadow-[0_1px_3px_rgba(0,0,0,0.06)]">
+          <h2 className="text-base font-semibold text-[#1A1C21] mb-5">
+            {title}
+          </h2>
 
           {error && (
-            <div className="mb-4 p-3 bg-red-900/30 border border-red-800 rounded-md text-sm text-red-300">
+            <div className="mb-4 p-3 bg-[#FBEAE9] border border-[#E8B8B5] rounded-[4px] text-xs text-[#BD271E]">
               {error}
             </div>
           )}
@@ -64,8 +64,8 @@ export function AuthFormLayout({
             <button
               type="submit"
               disabled={loading}
-              className="w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-z8-600
-                hover:bg-z8-700 text-white text-sm font-medium rounded-lg transition-colors
+              className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-[#006BB4]
+                hover:bg-[#00538C] text-white text-sm font-medium rounded-[4px] transition-colors
                 disabled:opacity-60"
             >
               {loading ? (
@@ -77,9 +77,12 @@ export function AuthFormLayout({
             </button>
           </form>
 
-          <p className="mt-4 text-center text-xs text-slate-500">
+          <p className="mt-4 text-center text-xs text-[#69707D]">
             {footerText}{" "}
-            <Link to={footerLinkTo} className="text-z8-400 hover:text-z8-300">
+            <Link
+              to={footerLinkTo}
+              className="text-[#006BB4] hover:underline font-medium"
+            >
               {footerLinkText}
             </Link>
           </p>

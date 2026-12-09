@@ -695,31 +695,31 @@ export function NodeTestPanel({ nodeType, config }: NodeTestPanelProps) {
   const hasEvaluator = nodeType in MOCK_EVALUATORS;
 
   return (
-    <div className="border border-slate-700 rounded-lg overflow-hidden">
+    <div className="border border-[#D3DAE6] rounded-[4px] overflow-hidden bg-white">
       {/* Toggle header */}
       <button
         type="button"
         onClick={() => setExpanded(!expanded)}
-        className="w-full flex items-center gap-2 px-3 py-2 bg-slate-800/50 hover:bg-slate-800 transition-colors text-left"
+        className="w-full flex items-center gap-2 px-3 py-2 bg-[#F5F7FA] hover:bg-[#E9EDF3] transition-colors text-left"
       >
-        <Play size={12} className="text-emerald-400" />
-        <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider flex-1">
+        <Play size={12} className="text-[#017D73]" />
+        <span className="text-[10px] font-semibold text-[#535966] uppercase tracking-wider flex-1">
           Test / Mock
         </span>
-        {hasEvaluator && <Sparkles size={10} className="text-amber-400" />}
+        {hasEvaluator && <Sparkles size={10} className="text-[#935E00]" />}
         {expanded ? (
-          <ChevronUp size={14} className="text-slate-500" />
+          <ChevronUp size={14} className="text-[#535966]" />
         ) : (
-          <ChevronDown size={14} className="text-slate-500" />
+          <ChevronDown size={14} className="text-[#535966]" />
         )}
       </button>
 
       {expanded && (
-        <div className="p-3 space-y-3 border-t border-slate-700/50">
+        <div className="p-3 space-y-3 border-t border-[#E9EDF3]">
           {/* Input editor */}
           <div>
             <div className="flex items-center justify-between mb-1">
-              <span className="text-[10px] text-slate-500 font-medium">
+              <span className="text-[10px] text-[#535966] font-medium">
                 Input Data (JSON)
               </span>
               <button
@@ -733,7 +733,7 @@ export function NodeTestPanel({ nodeType, config }: NodeTestPanelProps) {
                     ),
                   )
                 }
-                className="text-[10px] text-z8-400 hover:text-z8-300 transition-colors"
+                className="text-[10px] text-[#006BB4] hover:underline transition-colors"
               >
                 Reset sample
               </button>
@@ -746,13 +746,13 @@ export function NodeTestPanel({ nodeType, config }: NodeTestPanelProps) {
               }}
               rows={6}
               spellCheck={false}
-              className="w-full bg-slate-950 border border-slate-700 rounded-md px-3 py-2
-                text-xs text-slate-200 font-mono focus:outline-none focus:border-z8-500
+              className="w-full bg-[#FAFBFD] border border-[#D3DAE6] rounded-[4px] px-3 py-2
+                text-xs text-[#1A1C21] font-mono focus:outline-none focus:border-[#006BB4]
                 transition-colors resize-y leading-relaxed"
               placeholder='{ "payload": { ... } }'
             />
             {parseError && (
-              <div className="flex items-center gap-1.5 mt-1 text-red-400">
+              <div className="flex items-center gap-1.5 mt-1 text-[#BD271E]">
                 <AlertTriangle size={10} />
                 <span className="text-[10px]">{parseError}</span>
               </div>
@@ -763,9 +763,9 @@ export function NodeTestPanel({ nodeType, config }: NodeTestPanelProps) {
           <button
             type="button"
             onClick={runTest}
-            className="w-full flex items-center justify-center gap-2 px-3 py-2
-              bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium
-              rounded-md transition-colors"
+            className="w-full flex items-center justify-center gap-2 px-3 py-1.5
+              bg-[#017D73] hover:bg-[#01645C] text-white text-xs font-medium
+              rounded-[4px] transition-colors"
           >
             <Play size={12} />
             Run Test
@@ -776,11 +776,11 @@ export function NodeTestPanel({ nodeType, config }: NodeTestPanelProps) {
             <div>
               <div className="flex items-center justify-between mb-1">
                 <div className="flex items-center gap-2">
-                  <span className="text-[10px] text-slate-500 font-medium">
+                  <span className="text-[10px] text-[#535966] font-medium">
                     Output
                   </span>
                   {result.port && (
-                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-900/50 text-emerald-400 font-mono">
+                    <span className="text-[10px] px-1.5 py-0.5 rounded-[4px] bg-[#E6F5F3] text-[#017D73] border border-[#B3DFDA] font-mono">
                       → {result.port}
                     </span>
                   )}
@@ -788,10 +788,10 @@ export function NodeTestPanel({ nodeType, config }: NodeTestPanelProps) {
                 <button
                   type="button"
                   onClick={copyOutput}
-                  className="flex items-center gap-1 text-[10px] text-slate-500 hover:text-slate-300 transition-colors"
+                  className="flex items-center gap-1 text-[10px] text-[#535966] hover:text-[#1A1C21] transition-colors"
                 >
                   {copied ? (
-                    <Check size={10} className="text-emerald-400" />
+                    <Check size={10} className="text-[#017D73]" />
                   ) : (
                     <Copy size={10} />
                   )}
@@ -800,15 +800,15 @@ export function NodeTestPanel({ nodeType, config }: NodeTestPanelProps) {
               </div>
 
               {result.error && (
-                <div className="flex items-center gap-1.5 mb-2 px-2 py-1.5 bg-red-900/20 border border-red-800/30 rounded text-red-400">
+                <div className="flex items-center gap-1.5 mb-2 px-2 py-1.5 bg-[#FBEAE9] border border-[#E8B8B5] rounded-[4px] text-[#BD271E]">
                   <AlertTriangle size={10} />
                   <span className="text-[10px]">{result.error}</span>
                 </div>
               )}
 
               <pre
-                className="bg-slate-950 border border-slate-700 rounded-md px-3 py-2
-                text-xs text-slate-300 font-mono overflow-x-auto max-h-[200px] overflow-y-auto leading-relaxed"
+                className="bg-[#FAFBFD] border border-[#D3DAE6] rounded-[4px] px-3 py-2
+                text-xs text-[#1A1C21] font-mono overflow-x-auto max-h-[200px] overflow-y-auto leading-relaxed"
               >
                 {JSON.stringify(result.output, null, 2)}
               </pre>

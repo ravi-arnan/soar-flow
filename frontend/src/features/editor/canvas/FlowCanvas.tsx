@@ -74,7 +74,7 @@ export function FlowCanvas() {
   const defaultEdgeOptions = useMemo(
     () => ({
       animated: true,
-      style: { stroke: "#475569", strokeWidth: 2 },
+      style: { stroke: "#98A2B3", strokeWidth: 2 },
     }),
     [],
   );
@@ -88,7 +88,7 @@ export function FlowCanvas() {
             ...edge,
             animated: false,
             style: {
-              stroke: "#EF4444",
+              stroke: "#BD271E",
               strokeWidth: 2,
               strokeDasharray: "6 3",
             },
@@ -119,18 +119,18 @@ export function FlowCanvas() {
         minZoom={0.1}
         maxZoom={4}
         deleteKeyCode={["Delete", "Backspace"]}
-        className="bg-canvas"
+        className="bg-[#FAFBFD]"
       >
         <Background
           variant={BackgroundVariant.Dots}
           gap={20}
-          size={1}
-          color="#1e293b"
+          size={1.2}
+          color="#D3DAE6"
         />
         <Controls showInteractive={false} />
         <MiniMap
-          nodeColor="#3B82F6"
-          maskColor="rgb(15, 23, 42, 0.8)"
+          nodeColor="#006BB4"
+          maskColor="rgba(250, 251, 253, 0.78)"
           pannable
           zoomable
         />
