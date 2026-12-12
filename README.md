@@ -1,6 +1,10 @@
 <div align="center">
 
-<img src="frontend/public/str8-logo-dark.png" alt="str8-flow - Native Rust SOAR Workflow Engine" width="320" />
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="frontend/public/str8-logo-light.png" />
+  <source media="(prefers-color-scheme: light)" srcset="frontend/public/str8-logo-dark.png" />
+  <img src="frontend/public/str8-logo-dark.png" alt="str8-flow - Native Rust SOAR Workflow Engine" width="320" />
+</picture>
 
 # str8-flow
 
