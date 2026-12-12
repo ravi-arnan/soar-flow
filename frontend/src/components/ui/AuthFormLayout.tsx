@@ -1,6 +1,5 @@
 import { Str8FlowLogo } from "@/components/ui/Str8FlowLogo";
-import { Loader2 } from "lucide-react";
-import type { LucideIcon } from "lucide-react";
+import { WuiIcon, type WuiIconType } from "@/components/ui/WuiIcon";
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 
@@ -14,7 +13,7 @@ interface AuthFormLayoutProps {
   /** Submit button props */
   submitLabel: string;
   submitLoadingLabel: string;
-  submitIcon: LucideIcon;
+  submitIcon: WuiIconType;
   loading: boolean;
   onSubmit: (e: React.FormEvent) => void;
   /** Footer link */
@@ -29,7 +28,7 @@ export function AuthFormLayout({
   children,
   submitLabel,
   submitLoadingLabel,
-  submitIcon: Icon,
+  submitIcon,
   loading,
   onSubmit,
   footerText,
@@ -69,9 +68,9 @@ export function AuthFormLayout({
                 disabled:opacity-60"
             >
               {loading ? (
-                <Loader2 size={16} className="animate-spin" />
+                <WuiIcon type="refresh" size={16} className="animate-spin" />
               ) : (
-                <Icon size={16} />
+                <WuiIcon type={submitIcon} size={16} />
               )}
               {loading ? submitLoadingLabel : submitLabel}
             </button>

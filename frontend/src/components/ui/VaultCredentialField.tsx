@@ -1,17 +1,8 @@
 import { vaultApi } from "@/api/vault";
+import { WuiIcon } from "@/components/ui/WuiIcon";
 import { useVaultKeys } from "@/hooks/useVaultKeys";
 import { generateRandomSecret } from "@/lib/crypto";
 import { inputClass as baseInputClass } from "@/lib/styles";
-import {
-  Check,
-  ChevronDown,
-  Dices,
-  Eye,
-  EyeOff,
-  KeyRound,
-  Loader2,
-  Plus,
-} from "lucide-react";
 import { useEffect, useState } from "react";
 
 interface VaultCredentialFieldProps {
@@ -105,7 +96,7 @@ export function VaultCredentialField({
               : "text-[#69707D] hover:text-[#1A1C21] border border-transparent"
           }`}
         >
-          <KeyRound size={10} />
+          <WuiIcon type="lock" size={10} />
           Vault
         </button>
         <button
@@ -136,7 +127,7 @@ export function VaultCredentialField({
             >
               {selectedKey ? (
                 <span className="flex items-center gap-1.5">
-                  <KeyRound size={10} />
+                  <WuiIcon type="lock" size={10} />
                   {selectedKey}
                 </span>
               ) : (
@@ -144,9 +135,9 @@ export function VaultCredentialField({
               )}
             </span>
             {loading ? (
-              <Loader2 size={12} className="text-[#69707D] animate-spin" />
+              <WuiIcon type="refresh" size={12} className="text-[#69707D] animate-spin" />
             ) : (
-              <ChevronDown size={12} className="text-[#69707D]" />
+              <WuiIcon type="arrowDown" size={12} className="text-[#69707D]" />
             )}
           </button>
 
@@ -166,10 +157,11 @@ export function VaultCredentialField({
                   className="w-full px-3 py-1.5 text-left text-xs text-[#1A1C21] hover:bg-[#F5F7FA]
                     flex items-center gap-2 transition-colors"
                 >
-                  <KeyRound size={10} className="text-[#935E00] shrink-0" />
+                  <WuiIcon type="lock" size={10} className="text-[#935E00] shrink-0" />
                   <span className="truncate font-mono">{key}</span>
                   {selectedKey === key && (
-                    <Check
+                    <WuiIcon
+                      type="check"
                       size={10}
                       className="text-[#017D73] ml-auto shrink-0"
                     />
@@ -186,7 +178,7 @@ export function VaultCredentialField({
                     className="w-full px-3 py-1.5 text-left text-xs text-[#006BB4] hover:bg-[#F5F7FA]
                       flex items-center gap-2 transition-colors font-medium"
                   >
-                    <Plus size={10} />
+                    <WuiIcon type="plus" size={10} />
                     <span>New credential</span>
                   </button>
                 ) : (
@@ -215,7 +207,7 @@ export function VaultCredentialField({
                           text-[10px] rounded-[4px] transition-colors flex items-center gap-1 shrink-0"
                         title="Generate random 256-bit secret"
                       >
-                        <Dices size={10} />
+                        <WuiIcon type="bolt" size={10} />
                         Generate
                       </button>
                     </div>
@@ -230,9 +222,9 @@ export function VaultCredentialField({
                           font-medium rounded-[4px] transition-colors disabled:opacity-40 flex items-center justify-center gap-1"
                       >
                         {saving ? (
-                          <Loader2 size={10} className="animate-spin" />
+                          <WuiIcon type="refresh" size={10} className="animate-spin" />
                         ) : (
-                          <Plus size={10} />
+                          <WuiIcon type="plus" size={10} />
                         )}
                         Save
                       </button>
@@ -269,7 +261,7 @@ export function VaultCredentialField({
             onClick={() => setShowValue(!showValue)}
             className="absolute right-2 top-1/2 -translate-y-1/2 text-[#69707D] hover:text-[#1A1C21] transition-colors"
           >
-            {showValue ? <EyeOff size={12} /> : <Eye size={12} />}
+            {showValue ? <WuiIcon type="eyeClosed" size={12} /> : <WuiIcon type="eye" size={12} />}
           </button>
         </div>
       )}

@@ -9,18 +9,14 @@ import { useFlowStore } from "@/stores/flowStore";
 import { useUIStore } from "@/stores/uiStore";
 import type { NodeStatus, Z8NodeData } from "@/types/flow";
 import { CATEGORY_COLORS, PORT_COLORS } from "@/types/flow";
-import {
-  AlertCircle,
-  CheckCircle2,
-  Circle,
-  Loader2,
-  Plus,
-  Settings,
-  Trash2,
-  X,
-  Zap,
-} from "lucide-react";
+import { WuiIcon, type WuiIconType } from "@/components/ui/WuiIcon";
 import { NodeTestPanel } from "./NodeTestPanel";
+
+function wuiStatusIcon(type: WuiIconType): React.ComponentType<{ size?: number; className?: string }> {
+  return function WuiStatusIcon({ size = 12, className = "" }: { size?: number; className?: string }) {
+    return <WuiIcon type={type} size={size} mono className={className} />;
+  };
+}
 
 const STATUS_BADGES: Record<
   NodeStatus,
@@ -30,11 +26,11 @@ const STATUS_BADGES: Record<
     Icon: React.ComponentType<{ size?: number; className?: string }>;
   }
 > = {
-  idle: { label: "Idle", color: "text-[#69707D]", Icon: Circle },
-  running: { label: "Running", color: "text-[#006BB4]", Icon: Loader2 },
-  success: { label: "Success", color: "text-[#017D73]", Icon: CheckCircle2 },
-  error: { label: "Error", color: "text-[#BD271E]", Icon: AlertCircle },
-  disabled: { label: "Disabled", color: "text-[#8A94A6]", Icon: Circle },
+  idle: { label: "Idle", color: "text-[#69707D]", Icon: wuiStatusIcon("iInCircle") },
+  running: { label: "Running", color: "text-[#006BB4]", Icon: wuiStatusIcon("refresh") },
+  success: { label: "Success", color: "text-[#017D73]", Icon: wuiStatusIcon("checkInCircleFilled") },
+  error: { label: "Error", color: "text-[#BD271E]", Icon: wuiStatusIcon("alert") },
+  disabled: { label: "Disabled", color: "text-[#8A94A6]", Icon: wuiStatusIcon("minus") },
 };
 
 /** Convert camelCase or snake_case key to a human-friendly label */
@@ -2123,7 +2119,7 @@ function SmartConfigField({
                 disabled:cursor-not-allowed transition-colors"
               title="Remove mapping"
             >
-              <Trash2 size={12} />
+              <WuiIcon type="trash" size={12} />
             </button>
           </div>
         ))}
@@ -2133,7 +2129,7 @@ function SmartConfigField({
           className="flex items-center gap-1 text-[10px] text-[#006BB4] hover:underline
             transition-colors mt-1 font-medium"
         >
-          <Plus size={12} />
+          <WuiIcon type="plus" size={12} />
           Add field mapping
         </button>
       </div>
@@ -2445,7 +2441,8 @@ function SwitchRulesEditor({
               onClick={() => removeRule(i)}
               className="p-1 hover:bg-[#FBEAE9] rounded-[4px] transition-colors"
             >
-              <Trash2
+              <WuiIcon
+                type="trash"
                 size={11}
                 className="text-[#69707D] hover:text-[#BD271E]"
               />
@@ -2497,7 +2494,7 @@ function SwitchRulesEditor({
         className="flex items-center gap-1.5 text-[11px] text-[#535966] hover:text-[#006BB4]
           px-2 py-1 hover:bg-[#F5F7FA] rounded-[4px] transition-colors w-full"
       >
-        <Plus size={12} />
+        <WuiIcon type="plus" size={12} />
         <span>Add rule</span>
       </button>
     </div>
@@ -2551,7 +2548,7 @@ export function ConfigPanel() {
                 border: `1px solid ${color}40`,
               }}
             >
-              <Zap size={16} style={{ color }} />
+              <WuiIcon type="bolt" size={16} className="text-current" />
             </div>
             <div>
               <div className="text-sm font-semibold text-[#1A1C21]">
@@ -2567,7 +2564,7 @@ export function ConfigPanel() {
             onClick={closeConfigPanel}
             className="p-1.5 hover:bg-[#F5F7FA] rounded-[4px] transition-colors"
           >
-            <X size={16} className="text-[#535966]" />
+            <WuiIcon type="cross" size={16} className="text-[#535966]" />
           </button>
         </div>
 
@@ -2613,7 +2610,7 @@ export function ConfigPanel() {
         {Object.keys(config).length > 0 && (
           <div>
             <div className="flex items-center gap-2 mb-2">
-              <Settings size={12} className="text-[#535966]" />
+              <WuiIcon type="gear" size={12} className="text-[#535966]" />
               <span className="text-[10px] font-semibold text-[#535966] uppercase tracking-wider">
                 Configuration
               </span>
@@ -2767,7 +2764,7 @@ export function ConfigPanel() {
         {(inputs.length > 0 || outputs.length > 0) && (
           <div>
             <div className="flex items-center gap-2 mb-2">
-              <Zap size={12} className="text-[#535966]" />
+              <WuiIcon type="bolt" size={12} className="text-[#535966]" />
               <span className="text-[10px] font-semibold text-[#535966] uppercase tracking-wider">
                 Ports
               </span>

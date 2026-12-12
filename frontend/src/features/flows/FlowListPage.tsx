@@ -1,18 +1,8 @@
 import { flowsApi } from "@/api/flows";
 import { Str8FlowLogo } from "@/components/ui/Str8FlowLogo";
+import { WuiIcon } from "@/components/ui/WuiIcon";
 import { useAuthStore } from "@/stores/authStore";
 import { useFlowListStore } from "@/stores/flowListStore";
-import {
-  AlertTriangle,
-  Clock,
-  Download,
-  LogOut,
-  Play,
-  Plus,
-  Shield,
-  Trash2,
-  Upload,
-} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
@@ -129,7 +119,7 @@ export function FlowListPage() {
               className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-[#343741] hover:text-[#006BB4] hover:bg-[#F5F7FA] border border-[#D3DAE6] rounded-[4px] transition-colors"
               title="Credential Vault"
             >
-              <Shield size={14} />
+              <WuiIcon type="lock" size={14} />
               <span className="hidden sm:inline">Vault</span>
             </Link>
             <button
@@ -139,7 +129,7 @@ export function FlowListPage() {
                 rounded-[4px] transition-colors border border-[#D3DAE6] bg-white"
               title="Import flow from JSON"
             >
-              <Upload size={14} />
+              <WuiIcon type="folderOpen" size={14} />
               Import
             </button>
             <button
@@ -148,7 +138,7 @@ export function FlowListPage() {
               className="flex items-center gap-1.5 px-3 py-1.5 bg-[#006BB4] hover:bg-[#00538C]
                 text-white text-xs font-medium rounded-[4px] transition-colors"
             >
-              <Plus size={14} />
+              <WuiIcon type="plus" size={14} />
               New Flow
             </button>
             <button
@@ -157,7 +147,7 @@ export function FlowListPage() {
               className="p-1.5 text-[#535966] hover:text-[#BD271E] hover:bg-[#F5F7FA] rounded-[4px] transition-colors"
               title="Sign out"
             >
-              <LogOut size={15} />
+              <WuiIcon type="exit" size={15} />
             </button>
           </div>
         </div>
@@ -225,7 +215,7 @@ export function FlowListPage() {
         ) : flows.length === 0 ? (
           <div className="text-center py-16 bg-white border border-[#D3DAE6] rounded-[4px]">
             <div className="w-12 h-12 rounded-full bg-[#F5F7FA] border border-[#E9EDF3] flex items-center justify-center mx-auto mb-3">
-              <Play size={20} className="text-[#69707D]" />
+              <WuiIcon type="play" size={20} className="text-[#69707D]" />
             </div>
             <h2 className="text-base font-semibold text-[#1A1C21] mb-1">
               No flows yet
@@ -248,7 +238,7 @@ export function FlowListPage() {
                 className="flex items-center gap-2 px-4 py-1.5 text-[#343741] hover:bg-[#F5F7FA]
                   text-sm rounded-[4px] transition-colors border border-[#D3DAE6]"
               >
-                <Upload size={14} />
+                <WuiIcon type="folderOpen" size={14} />
                 Import
               </button>
             </div>
@@ -279,12 +269,12 @@ export function FlowListPage() {
                         {flow.nodes} nodes &middot; {flow.edges} edges
                       </span>
                       <span className="flex items-center gap-1 text-xs text-[#69707D]">
-                        <Clock size={11} />
+                        <WuiIcon type="clock" size={11} />
                         {new Date(flow.updated_at).toLocaleDateString()}
                       </span>
                       {flow.last_run_at && (
                         <span className="flex items-center gap-1 text-xs text-[#69707D]">
-                          <Play size={10} />
+                          <WuiIcon type="play" size={10} />
                           ran {new Date(flow.last_run_at).toLocaleString()}
                         </span>
                       )}
@@ -305,7 +295,7 @@ export function FlowListPage() {
                         group-hover:opacity-100"
                       title="Export flow"
                     >
-                      <Download size={14} className="text-[#535966]" />
+                      <WuiIcon type="download" size={14} className="text-[#535966]" />
                     </button>
                     <button
                       type="button"
@@ -317,7 +307,7 @@ export function FlowListPage() {
                         group-hover:opacity-100"
                       title="Delete flow"
                     >
-                      <Trash2 size={14} className="text-[#BD271E]" />
+                      <WuiIcon type="trash" size={14} className="text-[#BD271E]" />
                     </button>
                   </div>
                 </div>
@@ -333,7 +323,7 @@ export function FlowListPage() {
           <div className="bg-white border border-[#D3DAE6] rounded-[4px] p-6 max-w-sm w-full mx-4 shadow-[0_8px_24px_rgba(0,0,0,0.14)]">
             <div className="flex items-center gap-3 mb-4">
               <div className="w-10 h-10 rounded-full bg-[#FBEAE9] flex items-center justify-center">
-                <AlertTriangle size={20} className="text-[#BD271E]" />
+                <WuiIcon type="alert" size={20} className="text-[#BD271E]" />
               </div>
               <div>
                 <h3 className="text-sm font-semibold text-[#1A1C21]">

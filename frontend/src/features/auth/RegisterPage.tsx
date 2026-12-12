@@ -1,7 +1,6 @@
 import { AuthFormLayout } from "@/components/ui/AuthFormLayout";
 import { formInputClass, formLabelClass } from "@/lib/styles";
 import { useAuthStore } from "@/stores/authStore";
-import { UserPlus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
@@ -31,7 +30,7 @@ export function RegisterPage() {
       error={error}
       submitLabel="Create account"
       submitLoadingLabel="Creating account..."
-      submitIcon={UserPlus}
+      submitIcon="usersRolesApp"
       loading={loading}
       onSubmit={handleSubmit}
       footerText="Already have an account?"

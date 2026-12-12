@@ -1,4 +1,4 @@
-import { AlertTriangle, Loader2 } from "lucide-react";
+import { WuiIcon } from "@/components/ui/WuiIcon";
 
 interface ConfirmDialogProps {
   /** Whether the dialog is visible */
@@ -44,7 +44,7 @@ export function ConfirmDialog({
       <div className="bg-white border border-[#D3DAE6] rounded-[4px] p-6 max-w-sm w-full mx-4 shadow-[0_8px_24px_rgba(0,0,0,0.14)]">
         <div className="flex items-center gap-3 mb-4">
           <div className="w-10 h-10 rounded-full bg-[#FBEAE9] flex items-center justify-center">
-            <AlertTriangle size={20} className="text-[#BD271E]" />
+            <WuiIcon type="alert" size={20} className="text-[#BD271E]" />
           </div>
           <div>
             <h3 className="text-sm font-semibold text-[#1A1C21]">{title}</h3>
@@ -69,7 +69,7 @@ export function ConfirmDialog({
             className={`flex items-center gap-2 px-4 py-1.5 text-sm font-medium ${confirmClass}
               disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-[4px] transition-colors`}
           >
-            {loading && <Loader2 size={14} className="animate-spin" />}
+            {loading && <WuiIcon type="refresh" size={14} className="animate-spin" />}
             {confirmLabel}
           </button>
         </div>

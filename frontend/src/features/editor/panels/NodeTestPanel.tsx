@@ -1,13 +1,5 @@
+import { WuiIcon } from "@/components/ui/WuiIcon";
 import { findNodeDefinition } from "@/stores/pluginStore";
-import {
-  AlertTriangle,
-  Check,
-  ChevronDown,
-  ChevronUp,
-  Copy,
-  Play,
-  Sparkles,
-} from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 
 /** Mock evaluators that simulate node behavior client-side */
@@ -702,15 +694,15 @@ export function NodeTestPanel({ nodeType, config }: NodeTestPanelProps) {
         onClick={() => setExpanded(!expanded)}
         className="w-full flex items-center gap-2 px-3 py-2 bg-[#F5F7FA] hover:bg-[#E9EDF3] transition-colors text-left"
       >
-        <Play size={12} className="text-[#017D73]" />
+        <WuiIcon type="play" size={12} className="text-[#017D73]" />
         <span className="text-[10px] font-semibold text-[#535966] uppercase tracking-wider flex-1">
           Test / Mock
         </span>
-        {hasEvaluator && <Sparkles size={10} className="text-[#935E00]" />}
+        {hasEvaluator && <WuiIcon type="bolt" size={10} className="text-[#935E00]" />}
         {expanded ? (
-          <ChevronUp size={14} className="text-[#535966]" />
+          <WuiIcon type="arrowUp" size={14} className="text-[#535966]" />
         ) : (
-          <ChevronDown size={14} className="text-[#535966]" />
+          <WuiIcon type="arrowDown" size={14} className="text-[#535966]" />
         )}
       </button>
 
@@ -753,7 +745,7 @@ export function NodeTestPanel({ nodeType, config }: NodeTestPanelProps) {
             />
             {parseError && (
               <div className="flex items-center gap-1.5 mt-1 text-[#BD271E]">
-                <AlertTriangle size={10} />
+                <WuiIcon type="alert" size={10} />
                 <span className="text-[10px]">{parseError}</span>
               </div>
             )}
@@ -767,7 +759,7 @@ export function NodeTestPanel({ nodeType, config }: NodeTestPanelProps) {
               bg-[#017D73] hover:bg-[#01645C] text-white text-xs font-medium
               rounded-[4px] transition-colors"
           >
-            <Play size={12} />
+            <WuiIcon type="play" size={12} />
             Run Test
           </button>
 
@@ -791,9 +783,9 @@ export function NodeTestPanel({ nodeType, config }: NodeTestPanelProps) {
                   className="flex items-center gap-1 text-[10px] text-[#535966] hover:text-[#1A1C21] transition-colors"
                 >
                   {copied ? (
-                    <Check size={10} className="text-[#017D73]" />
+                    <WuiIcon type="check" size={10} className="text-[#017D73]" />
                   ) : (
-                    <Copy size={10} />
+                    <WuiIcon type="copy" size={10} />
                   )}
                   {copied ? "Copied" : "Copy"}
                 </button>
@@ -801,7 +793,7 @@ export function NodeTestPanel({ nodeType, config }: NodeTestPanelProps) {
 
               {result.error && (
                 <div className="flex items-center gap-1.5 mb-2 px-2 py-1.5 bg-[#FBEAE9] border border-[#E8B8B5] rounded-[4px] text-[#BD271E]">
-                  <AlertTriangle size={10} />
+                  <WuiIcon type="alert" size={10} />
                   <span className="text-[10px]">{result.error}</span>
                 </div>
               )}

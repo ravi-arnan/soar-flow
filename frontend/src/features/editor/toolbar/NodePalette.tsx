@@ -5,8 +5,8 @@ import {
   type NodeDefinition,
 } from "@/lib/nodeDefinitions";
 import { usePluginStore } from "@/stores/pluginStore";
-import { CATEGORY_COLORS, type NodeCategory } from "@/types/flow";
-import { Search } from "lucide-react";
+import { CATEGORY_COLORS } from "@/types/flow";
+import { WuiIcon } from "@/components/ui/WuiIcon";
 import { useCallback, useState } from "react";
 
 function PaletteNode({ def }: { def: NodeDefinition }) {
@@ -77,7 +77,8 @@ export function NodePalette() {
           </span>
         </div>
         <div className="relative">
-          <Search
+          <WuiIcon
+            type="search"
             size={14}
             className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[#8A94A6]"
           />
@@ -99,13 +100,7 @@ export function NodePalette() {
       <div className="flex-1 overflow-y-auto p-2 space-y-3">
         {grouped.map((group) => (
           <div key={group.id}>
-            <div className="flex items-center gap-2 px-2 py-1 mb-1">
-              <div
-                className="w-2 h-2 rounded-full"
-                style={{
-                  backgroundColor: CATEGORY_COLORS[group.id as NodeCategory],
-                }}
-              />
+            <div className="flex items-center px-2 py-1 mb-1">
               <span className="text-[10px] font-semibold text-[#535966] uppercase tracking-wider">
                 {group.label}
               </span>

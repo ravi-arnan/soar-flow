@@ -1,17 +1,9 @@
 import { flowsApi } from "@/api/flows";
 import { Str8FlowLogo } from "@/components/ui/Str8FlowLogo";
+import { WuiIcon } from "@/components/ui/WuiIcon";
 import { useEngineStore } from "@/hooks/useEngineSocket";
 import { useFlowStore } from "@/stores/flowStore";
 import { useReactFlow } from "@xyflow/react";
-import {
-  AlertTriangle,
-  Check,
-  ChevronLeft,
-  Loader2,
-  Play,
-  Save,
-  Square,
-} from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 
@@ -66,7 +58,7 @@ export function Header() {
           className="p-1.5 hover:bg-[#F5F7FA] rounded-[4px] transition-colors text-[#535966] hover:text-[#1A1C21]"
           title="Back to flows"
         >
-          <ChevronLeft size={18} />
+          <WuiIcon type="arrowLeft" size={18} />
         </Link>
         <div className="flex items-center gap-2">
           <Str8FlowLogo size="sm" subtitle="Editor" />
@@ -108,11 +100,10 @@ export function Header() {
         </div>
 
         {/* Connection status */}
-        <div className="flex items-center gap-1.5 ml-3">
-          <div
-            className={`w-2 h-2 rounded-full ${wsConnected ? "bg-[#017D73]" : "bg-[#BD271E]"}`}
-          />
-          <span className="text-[11px] text-[#69707D]">
+        <div className="flex items-center ml-3">
+          <span
+            className={`text-[11px] font-medium ${wsConnected ? "text-[#017D73]" : "text-[#BD271E]"}`}
+          >
             {wsConnected ? "Connected" : "Disconnected"}
           </span>
         </div>
@@ -136,10 +127,10 @@ export function Header() {
               bg-[#FBEAE9] border border-[#E8B8B5] rounded-[4px]"
             title={loadError}
           >
-            <AlertTriangle
+            <WuiIcon
+              type="alert"
               size={14}
               className="text-[#BD271E] flex-shrink-0"
-              aria-hidden="true"
             />
             <span className="truncate">Load failed: {loadError}</span>
           </div>
@@ -151,10 +142,10 @@ export function Header() {
               bg-[#FBEAE9] border border-[#E8B8B5] rounded-[4px]"
             title={saveError}
           >
-            <AlertTriangle
+            <WuiIcon
+              type="alert"
               size={14}
               className="text-[#BD271E] flex-shrink-0"
-              aria-hidden="true"
             />
             <span className="truncate">Save failed: {saveError}</span>
           </div>
@@ -170,11 +161,11 @@ export function Header() {
           } ${saving ? "opacity-60 cursor-wait" : ""}`}
         >
           {saving ? (
-            <Loader2 size={14} className="animate-spin" />
+            <WuiIcon type="refresh" size={14} className="animate-spin" />
           ) : !dirty ? (
-            <Check size={14} className="text-[#017D73]" />
+            <WuiIcon type="check" size={14} className="text-[#017D73]" />
           ) : (
-            <Save size={14} />
+            <WuiIcon type="save" size={14} />
           )}
           <span>{saving ? "Saving..." : dirty ? "Save" : "Saved"}</span>
         </button>
@@ -226,9 +217,9 @@ export function Header() {
           }`}
         >
           {running ? (
-            <Loader2 size={14} className="animate-spin" />
+            <WuiIcon type="refresh" size={14} className="animate-spin" />
           ) : (
-            <Play size={14} />
+            <WuiIcon type="play" size={14} />
           )}
           <span>{running ? "Running..." : "Deploy"}</span>
         </button>
@@ -253,7 +244,7 @@ export function Header() {
               : "text-[#8A94A6] border border-transparent cursor-not-allowed"
           }`}
         >
-          <Square size={14} />
+          <WuiIcon type="minus" size={14} />
           <span>Stop</span>
         </button>
       </div>

@@ -1,21 +1,13 @@
+import { WuiIcon, type WuiIconType } from "@/components/ui/WuiIcon";
 import { useEngineStore } from "@/hooks/useEngineSocket";
 import type { EngineEvent, NodeInfo } from "@/hooks/useEngineSocket";
-import {
-  AlertTriangle,
-  ArrowRight,
-  CheckCircle2,
-  ChevronDown,
-  ChevronRight,
-  ChevronUp,
-  Globe,
-  MessageSquare,
-  Play,
-  SkipForward,
-  Trash2,
-  XCircle,
-  Zap,
-} from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+
+function wuiEventIcon(type: WuiIconType): React.ComponentType<{ size?: number; className?: string }> {
+  return function WuiEventIcon({ size = 12, className = "" }: { size?: number; className?: string }) {
+    return <WuiIcon type={type} size={size} mono className={className} />;
+  };
+}
 
 type ResolveFn = (id: string) => NodeInfo | undefined;
 
@@ -48,7 +40,7 @@ function formatPreview(value: unknown): string {
 
 const EVENT_CONFIG: Record<string, EventDisplay> = {
   routes_registered: {
-    icon: Globe,
+    icon: wuiEventIcon("globe"),
     color: "text-[#6E44FF]",
     label: "ROUTES",
     detail: (e, _r) => {
@@ -61,33 +53,33 @@ const EVENT_CONFIG: Record<string, EventDisplay> = {
     },
   },
   flow_started: {
-    icon: Play,
+    icon: wuiEventIcon("play"),
     color: "text-[#006BB4]",
     label: "FLOW START",
     detail: (_e, _r) => "Flow execution started",
   },
   flow_completed: {
-    icon: CheckCircle2,
+    icon: wuiEventIcon("checkInCircleFilled"),
     color: "text-[#017D73]",
     label: "FLOW DONE",
     detail: (e, _r) =>
       `Flow completed successfully${e.duration_ms != null ? ` in ${e.duration_ms}ms` : ""}`,
   },
   flow_error: {
-    icon: XCircle,
+    icon: wuiEventIcon("crossInCircleFilled"),
     color: "text-[#BD271E]",
     label: "FLOW ERROR",
     detail: (e, _r) => `Flow failed: ${e.error ?? "Unknown error"}`,
   },
   flow_stopped: {
-    icon: XCircle,
+    icon: wuiEventIcon("crossInCircleFilled"),
     color: "text-[#935E00]",
     label: "FLOW STOPPED",
     detail: (e, _r) =>
       `Flow stopped${e.duration_ms != null ? ` after ${e.duration_ms}ms` : ""}`,
   },
   node_started: {
-    icon: Zap,
+    icon: wuiEventIcon("bolt"),
     color: "text-[#006BB4]",
     label: "NODE START",
     detail: (e, resolve) => {
@@ -98,7 +90,7 @@ const EVENT_CONFIG: Record<string, EventDisplay> = {
     },
   },
   node_completed: {
-    icon: CheckCircle2,
+    icon: wuiEventIcon("checkInCircleFilled"),
     color: "text-[#017D73]",
     label: "NODE DONE",
     detail: (e, resolve) => {
@@ -113,7 +105,7 @@ const EVENT_CONFIG: Record<string, EventDisplay> = {
     },
   },
   node_skipped: {
-    icon: SkipForward,
+    icon: wuiEventIcon("arrowRight"),
     color: "text-[#69707D]",
     label: "SKIPPED",
     detail: (e, resolve) => {
@@ -124,7 +116,7 @@ const EVENT_CONFIG: Record<string, EventDisplay> = {
     },
   },
   node_error: {
-    icon: XCircle,
+    icon: wuiEventIcon("crossInCircleFilled"),
     color: "text-[#BD271E]",
     label: "NODE ERROR",
     detail: (e, resolve) => {
@@ -136,7 +128,7 @@ const EVENT_CONFIG: Record<string, EventDisplay> = {
     },
   },
   message_sent: {
-    icon: ArrowRight,
+    icon: wuiEventIcon("arrowRight"),
     color: "text-[#535966]",
     label: "MSG SENT",
     detail: (e, resolve) => {
@@ -148,7 +140,7 @@ const EVENT_CONFIG: Record<string, EventDisplay> = {
     },
   },
   stream_chunk: {
-    icon: MessageSquare,
+    icon: wuiEventIcon("email"),
     color: "text-[#6E44FF]",
     label: "STREAM",
     detail: (e, resolve) => {
@@ -164,7 +156,7 @@ const EVENT_CONFIG: Record<string, EventDisplay> = {
 };
 
 const DEFAULT_EVENT: EventDisplay = {
-  icon: AlertTriangle,
+  icon: wuiEventIcon("alert"),
   color: "text-[#69707D]",
   label: "EVENT",
   detail: (e) => e.type,
@@ -209,7 +201,7 @@ function LogEntry({
         <span className="text-[#69707D] shrink-0 w-[72px]">{time}</span>
         {hasPayload ? (
           <span className="shrink-0 mt-0.5 text-[#69707D]">
-            {open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+            {open ? <WuiIcon type="arrowDown" size={12} /> : <WuiIcon type="arrowRight" size={12} />}
           </span>
         ) : (
           <Icon size={12} className={`${cfg.color} shrink-0 mt-0.5`} />
@@ -312,7 +304,7 @@ export function ExecutionLog() {
           onClick={() => setExpanded(!expanded)}
           className="flex items-center gap-2 text-xs text-[#343741] hover:text-[#006BB4] transition-colors"
         >
-          {expanded ? <ChevronDown size={12} /> : <ChevronUp size={12} />}
+          {expanded ? <WuiIcon type="arrowDown" size={12} /> : <WuiIcon type="arrowUp" size={12} />}
           <span className="font-semibold">Execution Log</span>
           <span className="text-[#69707D]">({logs.length})</span>
         </button>
@@ -322,7 +314,7 @@ export function ExecutionLog() {
           className="p-1 hover:bg-[#E9EDF3] rounded-[4px] transition-colors"
           title="Clear logs"
         >
-          <Trash2 size={12} className="text-[#535966]" />
+          <WuiIcon type="trash" size={12} className="text-[#535966]" />
         </button>
       </div>
 

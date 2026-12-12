@@ -2,8 +2,8 @@ import { NODE_ICON_MAP } from "@/lib/nodeDefinitions";
 import { useUIStore } from "@/stores/uiStore";
 import type { Z8NodeData } from "@/types/flow";
 import { CATEGORY_COLORS, PORT_COLORS } from "@/types/flow";
+import { WuiIcon } from "@/components/ui/WuiIcon";
 import { Handle, type NodeProps, Position, useReactFlow } from "@xyflow/react";
-import { X } from "lucide-react";
 import { memo, useCallback } from "react";
 
 const STATUS_STYLES: Record<string, string> = {
@@ -77,7 +77,7 @@ function Z8NodeComponent({ id, data, selected }: NodeProps) {
             flex items-center justify-center opacity-0 group-hover/node:opacity-100
             transition-opacity z-10 shadow-sm"
         >
-          <X size={12} className="text-white" />
+          <WuiIcon type="cross" size={12} className="text-white" />
         </button>
 
         {/* Header */}

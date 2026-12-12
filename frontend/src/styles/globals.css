@@ -6,6 +6,27 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Official OpenSearch UI (.ouiIcon) two-tone module & single-tone glyph rules */
+.ouiIcon {
+  flex-shrink: 0;
+  display: inline-block;
+  vertical-align: middle;
+  fill: currentColor;
+}
+
+.ouiIcon--app {
+  fill: #343741;
+}
+
+.ouiIcon--app .ouiIcon__fillSecondary {
+  fill: #006BB4;
+}
+
+.ouiIcon--app.ouiIcon--mono,
+.ouiIcon--app.ouiIcon--mono .ouiIcon__fillSecondary {
+  fill: currentColor;
+}
+
 @layer base {
   * {
     border-color: #d3dae6;

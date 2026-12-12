@@ -1,7 +1,6 @@
 import { AuthFormLayout } from "@/components/ui/AuthFormLayout";
 import { formInputClass, formLabelClass } from "@/lib/styles";
 import { useAuthStore } from "@/stores/authStore";
-import { LogIn } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
@@ -30,7 +29,7 @@ export function LoginPage() {
       error={error}
       submitLabel="Sign in"
       submitLoadingLabel="Signing in..."
-      submitIcon={LogIn}
+      submitIcon="user"
       loading={loading}
       onSubmit={handleSubmit}
       footerText="Don't have an account?"
