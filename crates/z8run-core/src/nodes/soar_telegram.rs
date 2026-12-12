@@ -238,6 +238,57 @@ fn status_label_for_payload(payload: &Value) -> &'static str {
     "Observasi"
 }
 
+fn basename_of(path: &str) -> &str {
+    let trimmed = path.trim();
+    trimmed
+        .rsplit(['\\', '/'])
+        .next()
+        .filter(|s| !s.is_empty())
+        .unwrap_or(trimmed)
+}
+
+fn format_agent_line(agent: &str, payload: &Value) -> String {
+    let ip = payload
+        .get("srcip")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && *s != "0.0.0.0" && *s != agent);
+    match ip {
+        Some(ip) => format!("{} ({})", escape_html(agent), escape_html(ip)),
+        None => escape_html(agent),
+    }
+}
+
+fn status_label_with_sla(payload: &Value) -> String {
+    let base = status_label_for_payload(payload);
+    if payload.get("needs_decision").and_then(|v| v.as_bool()) == Some(true) {
+        let secs = payload
+            .get("hitl_deadline_secs")
+            .and_then(|v| v.as_u64())
+            .filter(|s| *s > 0)
+            .unwrap_or(900);
+        let mins = (secs / 60).max(1);
+        format!("{base} (SLA {mins} mnt)")
+    } else {
+        base.to_string()
+    }
+}
+
+fn format_decision_reason(raw: &str) -> String {
+    let cleaned = raw.trim().replace(" -> ", "; ");
+    let mut chars = cleaned.chars();
+    match chars.next() {
+        Some(first) => format!("{}{}", first.to_uppercase(), chars.as_str()),
+        None => "-".to_string(),
+    }
+}
+
+fn resolve_dashboard_url() -> Option<String> {
+    env_non_empty("PUBLIC_SOAR_URL")
+        .or_else(|| env_non_empty("DASHBOARD_PUBLIC_URL"))
+        .filter(|u| u.starts_with("https://") || u.starts_with("http://"))
+}
+
 fn malware_title_for_payload(payload: &Value) -> &'static str {
     let is_chain = payload.get("chain").is_some_and(|v| v.is_object());
     let is_sys = payload
@@ -313,6 +364,7 @@ pub fn format_alert_message_with_mode(payload: &Value) -> (String, bool) {
         .filter(|s| !s.is_empty())
         .unwrap_or("-");
     let reason = truncate_chars(reason_raw, 300);
+    let reason_fmt = format_decision_reason(&reason);
     let llm_err = payload
         .get("llm_error")
         .and_then(|v| v.as_str())
@@ -340,8 +392,8 @@ pub fn format_alert_message_with_mode(payload: &Value) -> (String, bool) {
         };
 
         let mut meta = vec![
-            format!("<b>Agent:</b> {}", escape_html(agent)),
-            format!("<b>Status:</b> {}", escape_html(status_label_for_payload(payload))),
+            format!("<b>Agent:</b> {}", format_agent_line(agent, payload)),
+            format!("<b>Status:</b> {}", escape_html(&status_label_with_sla(payload))),
             format!("<b>URL:</b> <code>{}</code>", escape_html(&url)),
         ];
         if let Some(ip) = srcip {
@@ -354,7 +406,7 @@ pub fn format_alert_message_with_mode(payload: &Value) -> (String, bool) {
         ));
 
         let mut sections = vec![header, meta.join("\n")];
-        let mut decision_block = format!("<b>Keputusan:</b> {}", escape_html(&reason));
+        let mut decision_block = format!("<b>Keputusan:</b> {}", escape_html(&reason_fmt));
         if payload.get("degraded").and_then(|v| v.as_bool()) == Some(true) {
             if let Some(dr) = payload.get("degraded_reason").and_then(|v| v.as_str()).filter(|s| !s.is_empty()) {
                 decision_block.push_str(&format!("\n<b>Peringatan:</b> {}", escape_html(dr)));
@@ -362,6 +414,12 @@ pub fn format_alert_message_with_mode(payload: &Value) -> (String, bool) {
         }
         sections.push(decision_block);
         sections.push(format!("<b>Analisis AI:</b>\n{}", escape_html(&ai)));
+        if let Some(dash) = resolve_dashboard_url() {
+            sections.push(format!(
+                "<a href=\"{}\">Buka di Dashboard</a>",
+                escape_html(&dash)
+            ));
+        }
         if let Some(err) = llm_err {
             sections.push(format!("<b>Error AI:</b> {}", escape_html(&truncate_chars(err, 240))));
         }
@@ -388,30 +446,15 @@ pub fn format_alert_message_with_mode(payload: &Value) -> (String, bool) {
         .and_then(|v| v.as_str())
         .map(str::trim)
         .filter(|s| !s.is_empty());
-    let det_display = match vt_label {
+    let mut det_display = match vt_label {
         Some(lbl) => format!("{det} ({lbl})"),
         None => det.to_string(),
     };
-
-    let mut meta = vec![
-        format!("<b>Agent:</b> {}", escape_html(agent)),
-        format!("<b>Status:</b> {}", escape_html(status_label_for_payload(payload))),
-        format!("<b>File:</b> <code>{}</code>", escape_html(&file)),
-        format!("<b>Path:</b> <code>{}</code>", escape_html(&path)),
-    ];
-
-    if let Some(chain) = payload.get("chain").filter(|v| v.is_object()) {
-        if let Some(cmd) = chain
-            .get("commandLine")
-            .and_then(|v| v.as_str())
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-        {
-            meta.push(format!(
-                "<b>Command:</b> <code>{}</code>",
-                escape_html(&truncate_chars(cmd, 240))
-            ));
-        }
+    if payload.get("vt_unverified").and_then(|v| v.as_bool()) == Some(true)
+        && !det_display.to_ascii_lowercase().contains("unverified")
+        && !det_display.to_ascii_lowercase().contains("tidak terverifikasi")
+    {
+        det_display.push_str(" (VT tidak terverifikasi)");
     }
 
     let hash_clean = payload
@@ -419,15 +462,96 @@ pub fn format_alert_message_with_mode(payload: &Value) -> (String, bool) {
         .and_then(|v| v.as_str())
         .map(str::trim)
         .filter(|s| !s.is_empty());
-    if let Some(h) = hash_clean {
-        meta.push(format!("<b>Hash:</b> <code>{}</code>", escape_html(h)));
+
+    let mut meta = vec![
+        format!("<b>Agent:</b> {}", format_agent_line(agent, payload)),
+        format!("<b>Status:</b> {}", escape_html(&status_label_with_sla(payload))),
+    ];
+
+    let chain_opt = payload.get("chain").filter(|v| v.is_object());
+    if let Some(chain) = chain_opt {
+        let parent_img = chain
+            .get("parentImage")
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        let child_img = chain
+            .get("image")
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or(&file);
+        if let Some(p_img) = parent_img {
+            meta.push(format!(
+                "<b>Rantai:</b> <code>{} -&gt; {}</code>",
+                escape_html(basename_of(p_img)),
+                escape_html(basename_of(child_img))
+            ));
+        } else {
+            meta.push(format!("<b>File:</b> <code>{}</code>", escape_html(&file)));
+        }
+
+        if let Some(p_cmd) = chain
+            .get("parentCommandLine")
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            meta.push(format!(
+                "<b>Parent:</b> <code>{}</code>",
+                escape_html(&truncate_chars(p_cmd, 200))
+            ));
+        }
+
+        let cmd_opt = chain
+            .get("commandLine")
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        if let Some(cmd) = cmd_opt {
+            meta.push(format!(
+                "<b>Command:</b> <code>{}</code>",
+                escape_html(&truncate_chars(cmd, 240))
+            ));
+        } else {
+            meta.push(format!("<b>Path:</b> <code>{}</code>", escape_html(&path)));
+        }
+
+        let rule_id = payload
+            .get("rule_id")
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty() && *s != "unknown");
+        let rule_desc = payload
+            .get("rule_description")
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|s| {
+                !s.is_empty()
+                    && !s.eq_ignore_ascii_case("No description")
+                    && !s.eq_ignore_ascii_case("Process chain mencurigakan")
+            });
+        let chain_det = match (rule_id, rule_desc) {
+            (Some(rid), Some(desc)) => format!("Rule {rid} ({})", truncate_chars(desc, 140)),
+            _ => det_display.clone(),
+        };
+        if let Some(h) = hash_clean {
+            meta.push(format!("<b>Hash:</b> <code>{}</code>", escape_html(h)));
+        }
+        meta.push(format!("<b>Deteksi:</b> {}", escape_html(&chain_det)));
+    } else {
+        meta.push(format!("<b>File:</b> <code>{}</code>", escape_html(&file)));
+        meta.push(format!("<b>Path:</b> <code>{}</code>", escape_html(&path)));
+        if let Some(h) = hash_clean {
+            meta.push(format!("<b>Hash:</b> <code>{}</code>", escape_html(h)));
+        }
+        meta.push(format!("<b>Deteksi:</b> {}", escape_html(&det_display)));
     }
-    meta.push(format!("<b>Deteksi:</b> {}", escape_html(&det_display)));
 
     let mut sections = vec![
         header,
         meta.join("\n"),
-        format!("<b>Keputusan:</b> {}", escape_html(&reason)),
+        format!("<b>Keputusan:</b> {}", escape_html(&reason_fmt)),
         format!("<b>Analisis AI:</b>\n{}", escape_html(&ai)),
     ];
 
@@ -435,12 +559,22 @@ pub fn format_alert_message_with_mode(payload: &Value) -> (String, bool) {
         .get("is_system_file")
         .and_then(|v| v.as_bool())
         .unwrap_or(false);
+    let mut links = Vec::new();
     if !is_sys {
         if let Some(h) = hash_clean.filter(|h| h.len() == 64 && h.chars().all(|c| c.is_ascii_hexdigit())) {
-            sections.push(format!(
+            links.push(format!(
                 "<a href=\"https://www.virustotal.com/gui/file/{h}\">Lihat di VirusTotal</a>"
             ));
         }
+    }
+    if let Some(dash) = resolve_dashboard_url() {
+        links.push(format!(
+            "<a href=\"{}\">Buka di Dashboard</a>",
+            escape_html(&dash)
+        ));
+    }
+    if !links.is_empty() {
+        sections.push(links.join(" | "));
     }
     if let Some(err) = llm_err {
         sections.push(format!("<b>Error AI:</b> {}", escape_html(&truncate_chars(err, 240))));
@@ -1017,9 +1151,67 @@ mod tests {
         assert!(txt.starts_with("<b>INFO - TANPA INDIKASI MALWARE</b>\n\n"));
         assert!(txt.contains("<b>Agent:</b> nixbox\n<b>Status:</b> Observasi\n"));
         assert!(txt.contains("<code>file_&lt;test&gt;&amp;1.bin</code>"));
-        assert!(txt.contains("<b>Keputusan:</b> tanpa indikator malware"));
+        assert!(txt.contains("<b>Keputusan:</b> Tanpa indikator malware"));
         assert!(txt.contains("<b>Analisis AI:</b>\nBerkas tidak menunjukkan indikasi berbahaya."));
         assert!(txt.contains("https://www.virustotal.com/gui/file/"));
+    }
+
+    #[test]
+    fn format_process_chain_alert_shows_parent_chain_sla_and_rule_desc() {
+        let msg = json!({
+            "severity": "CRITICAL",
+            "severityLabel": "KRITIS",
+            "agent_name": "e2e-test-win10",
+            "srcip": "192.168.1.99",
+            "needs_decision": true,
+            "hitl_deadline_secs": 900,
+            "filename": "powershell.exe",
+            "filepath": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+            "rule_id": "110002",
+            "rule_description": "LOLBin PowerShell hidden encoded command spawned from cmd.exe",
+            "detection_ratio": "chain rule 110002",
+            "policy_reason": "rantai proses mencurigakan: binary bisa sah -> keputusan analis",
+            "ai_response": "Isolasi host segera.",
+            "chain": {
+                "image": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+                "commandLine": "powershell.exe -NoP -W Hidden -Enc ZTJlLXRlc3Q=",
+                "parentImage": "C:\\Windows\\System32\\cmd.exe",
+                "parentCommandLine": "cmd.exe /c e2e-dropper.bat"
+            }
+        });
+        let txt = format_alert_message(&msg);
+        assert!(txt.contains("<b>Agent:</b> e2e-test-win10 (192.168.1.99)"));
+        assert!(txt.contains("<b>Status:</b> Menunggu persetujuan analis (SLA 15 mnt)"));
+        assert!(txt.contains("<b>Rantai:</b> <code>cmd.exe -&gt; powershell.exe</code>"));
+        assert!(txt.contains("<b>Parent:</b> <code>cmd.exe /c e2e-dropper.bat</code>"));
+        assert!(txt.contains("<b>Command:</b> <code>powershell.exe -NoP -W Hidden -Enc ZTJlLXRlc3Q=</code>"));
+        assert!(!txt.contains("<b>Path:</b>"));
+        assert!(txt.contains("<b>Deteksi:</b> Rule 110002 (LOLBin PowerShell hidden encoded command spawned from cmd.exe)"));
+        assert!(txt.contains("<b>Keputusan:</b> Rantai proses mencurigakan: binary bisa sah; keputusan analis"));
+    }
+
+    #[test]
+    fn format_malware_alert_marks_unverified_vt_and_cleans_decision_arrow() {
+        let msg = json!({
+            "severity": "MEDIUM",
+            "severityLabel": "SEDANG",
+            "decision": "unverified",
+            "vt_unverified": true,
+            "needs_decision": true,
+            "hitl_deadline_secs": 900,
+            "agent_name": "e2e-test-win10",
+            "srcip": "192.168.1.99",
+            "filename": "vendor-setup.exe",
+            "filepath": "C:\\Users\\karyawan\\Downloads\\vendor-setup.exe",
+            "hash": "b".repeat(64),
+            "detection_ratio": "0/0",
+            "policy_reason": "indikator lemah / belum terverifikasi -> keputusan analis",
+            "ai_response": "Karantina berkas."
+        });
+        let txt = format_alert_message(&msg);
+        assert!(txt.contains("<b>Deteksi:</b> 0/0 (VT tidak terverifikasi)"));
+        assert!(txt.contains("<b>Keputusan:</b> Indikator lemah / belum terverifikasi; keputusan analis"));
+        assert!(txt.contains("<b>Status:</b> Menunggu persetujuan analis (SLA 15 mnt)"));
     }
 
     #[tokio::test]

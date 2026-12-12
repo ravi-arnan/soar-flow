@@ -40,16 +40,95 @@ fn gsb_label(threat_type: &str) -> &str {
     }
 }
 
-async fn fetch_virustotal(hash: &str) -> Value {
-    let Some(key) = env_non_empty("VIRUSTOTAL_API_KEY").or_else(|| env_non_empty("VT_API_KEY"))
-    else {
+struct RuntimeTiConfig {
+    vt_enabled: bool,
+    vt_key: Option<String>,
+    mb_enabled: bool,
+    mb_key: Option<String>,
+    otx_enabled: bool,
+    otx_key: Option<String>,
+    misp_enabled: bool,
+}
+
+fn non_empty_str(val: Option<&Value>) -> Option<String> {
+    val.and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToString::to_string)
+}
+
+async fn load_runtime_ti_config(fleet: &str, token: Option<&str>) -> RuntimeTiConfig {
+    let mut cfg = RuntimeTiConfig {
+        vt_enabled: true,
+        vt_key: None,
+        mb_enabled: true,
+        mb_key: None,
+        otx_enabled: true,
+        otx_key: None,
+        misp_enabled: true,
+    };
+    if let Some(tok) = token {
+        if let Ok((200..=299, body)) = http_json(
+            Method::GET,
+            &format!("{fleet}/api/settings/runtime-config"),
+            Some(tok),
+            &[],
+            None,
+            2500,
+        )
+        .await
+        {
+            if let Some(sources) = body.pointer("/threat_intel/sources") {
+                if let Some(b) = sources.pointer("/virustotal/enabled").and_then(|v| v.as_bool()) {
+                    cfg.vt_enabled = b;
+                }
+                if let Some(k) = non_empty_str(sources.pointer("/virustotal/api_key")) {
+                    cfg.vt_key = Some(k);
+                }
+                if let Some(b) = sources.pointer("/malwarebazaar/enabled").and_then(|v| v.as_bool())
+                {
+                    cfg.mb_enabled = b;
+                }
+                if let Some(k) = non_empty_str(sources.pointer("/malwarebazaar/api_key")) {
+                    cfg.mb_key = Some(k);
+                }
+                if let Some(b) = sources.pointer("/alienvault_otx/enabled").and_then(|v| v.as_bool())
+                {
+                    cfg.otx_enabled = b;
+                }
+                if let Some(k) = non_empty_str(sources.pointer("/alienvault_otx/api_key")) {
+                    cfg.otx_key = Some(k);
+                }
+                if let Some(b) = sources.pointer("/misp/enabled").and_then(|v| v.as_bool()) {
+                    cfg.misp_enabled = b;
+                }
+            }
+        }
+    }
+    if cfg.vt_key.is_none() {
+        cfg.vt_key = env_non_empty("VIRUSTOTAL_API_KEY").or_else(|| env_non_empty("VT_API_KEY"));
+    }
+    if cfg.mb_key.is_none() {
+        cfg.mb_key = env_non_empty("MALWAREBAZAAR_API_KEY");
+    }
+    if cfg.otx_key.is_none() {
+        cfg.otx_key = env_non_empty("OTX_API_KEY");
+    }
+    cfg
+}
+
+async fn fetch_virustotal(hash: &str, enabled: bool, api_key: Option<&str>) -> Value {
+    if !enabled {
         return Value::Null;
+    }
+    let Some(key) = api_key.map(str::trim).filter(|k| !k.is_empty()) else {
+        return json!({ "error": { "code": "MissingApiKey" } });
     };
     match http_json(
         Method::GET,
         &format!("https://www.virustotal.com/api/v3/files/{hash}"),
         None,
-        &[("x-apikey", &key)],
+        &[("x-apikey", key)],
         None,
         10000,
     )
@@ -62,7 +141,10 @@ async fn fetch_virustotal(hash: &str) -> Value {
     }
 }
 
-async fn fetch_malwarebazaar(hash: &str) -> Value {
+async fn fetch_malwarebazaar(hash: &str, enabled: bool, api_key: Option<&str>) -> Value {
+    if !enabled {
+        return Value::Null;
+    }
     let client = crate::egress::client();
     let Ok(mut req) = client.post("https://mb-api.abuse.ch/api/v1/") else {
         return Value::Null;
@@ -71,7 +153,7 @@ async fn fetch_malwarebazaar(hash: &str) -> Value {
         .timeout(Duration::from_millis(8000))
         .header("Accept", "application/json")
         .form(&[("query", "get_info"), ("hash", hash)]);
-    if let Some(key) = env_non_empty("MALWAREBAZAAR_API_KEY") {
+    if let Some(key) = api_key.map(str::trim).filter(|k| !k.is_empty()) {
         req = req.header("Auth-Key", key);
     }
     let Ok(resp) = req.send().await else {
@@ -86,15 +168,18 @@ async fn fetch_malwarebazaar(hash: &str) -> Value {
     serde_json::from_str::<Value>(&text).unwrap_or(Value::Null)
 }
 
-async fn fetch_otx(hash: &str) -> Value {
-    let Some(key) = env_non_empty("OTX_API_KEY") else {
+async fn fetch_otx(hash: &str, enabled: bool, api_key: Option<&str>) -> Value {
+    if !enabled {
+        return Value::Null;
+    }
+    let Some(key) = api_key.map(str::trim).filter(|k| !k.is_empty()) else {
         return Value::Null;
     };
     match http_json(
         Method::GET,
         &format!("https://otx.alienvault.com/api/v1/indicators/file/{hash}/general"),
         None,
-        &[("X-OTX-API-KEY", &key)],
+        &[("X-OTX-API-KEY", key)],
         None,
         8000,
     )
@@ -105,7 +190,10 @@ async fn fetch_otx(hash: &str) -> Value {
     }
 }
 
-async fn fetch_misp(misp_url: &str, hash: &str) -> Value {
+async fn fetch_misp(misp_url: &str, hash: &str, enabled: bool) -> Value {
+    if !enabled {
+        return Value::Null;
+    }
     let tok = resolve_trusted_token(
         misp_url,
         &resolve_misp_url(""),
@@ -418,11 +506,12 @@ impl NodeExecutor for SoarCacheNode {
                     return Ok(vec![msg.derive(msg.source_node, "output", out_payload)]);
                 }
                 let misp_base = resolve_misp_url(&self.misp_url);
+                let ti_cfg = load_runtime_ti_config(&fleet, token.as_deref()).await;
                 let (vt, mb, otx, misp) = tokio::join!(
-                    fetch_virustotal(hash),
-                    fetch_malwarebazaar(hash),
-                    fetch_otx(hash),
-                    fetch_misp(&misp_base, hash),
+                    fetch_virustotal(hash, ti_cfg.vt_enabled, ti_cfg.vt_key.as_deref()),
+                    fetch_malwarebazaar(hash, ti_cfg.mb_enabled, ti_cfg.mb_key.as_deref()),
+                    fetch_otx(hash, ti_cfg.otx_enabled, ti_cfg.otx_key.as_deref()),
+                    fetch_misp(&misp_base, hash, ti_cfg.misp_enabled),
                 );
                 if let Some(obj) = out_payload.as_object_mut() {
                     obj.insert("vt".into(), vt);
@@ -892,5 +981,14 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("UNVERIFIED 1"));
+    }
+
+    #[tokio::test]
+    async fn fetch_virustotal_reports_missing_api_key_when_enabled_and_null_when_disabled() {
+        let missing = fetch_virustotal(&"a".repeat(64), true, None).await;
+        assert_eq!(missing["error"]["code"], "MissingApiKey");
+
+        let disabled = fetch_virustotal(&"a".repeat(64), false, None).await;
+        assert!(disabled.is_null());
     }
 }

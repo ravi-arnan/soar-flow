@@ -24,6 +24,9 @@ static MALWARE_FAMILY_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)(trojan|ransom|backdoor|stealer|infostealer|rat|worm|banker|dropper|loader|rootkit|spyware|keylogger|botnet|exploit|coinminer)").unwrap()
 });
 
+const EICAR_SHA256: &str = "275a021bbfb6489e5a62c837bd1997d1c35b5bd83db497d624139cf10d4cc1399";
+const EICAR_MD5: &str = "44d88612fea8a8f36de82e1278abb02f";
+
 const RISKY_EXT: &[&str] = &[
     "exe", "dll", "scr", "com", "bat", "cmd", "ps1", "psm1", "vbs", "vbe", "js", "jse", "jar",
     "msi", "msp", "apk", "sh", "bash", "bin", "run", "elf", "deb", "rpm", "py", "pyc", "pl", "php",
@@ -232,7 +235,7 @@ pub fn evaluate_malware(input: &Value, th: &TiThresholds) -> Value {
         )
     };
 
-    let vt_threat_label = ptc
+    let mut vt_threat_label = ptc
         .get("suggested_threat_label")
         .and_then(|v| v.as_str())
         .or_else(|| input.get("cached_threat_label").and_then(|v| v.as_str()))
@@ -346,11 +349,25 @@ pub fn evaluate_malware(input: &Value, th: &TiThresholds) -> Value {
         .cloned()
         .unwrap_or(json!([]));
 
+    let hash_str = input
+        .get("hash")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let is_eicar = hash_str
+        .map(|h| h.to_ascii_lowercase())
+        .is_some_and(|h| h == EICAR_SHA256 || h == EICAR_MD5);
+
     let malicious = stats.get("malicious").and_then(|v| v.as_u64()).unwrap_or(0);
     let suspicious = stats.get("suspicious").and_then(|v| v.as_u64()).unwrap_or(0);
     let undetected = stats.get("undetected").and_then(|v| v.as_u64()).unwrap_or(0);
     let total = malicious + suspicious + undetected;
-    let detection_ratio = if total == 0 && is_otx {
+    if is_eicar && total == 0 && vt_threat_label.is_empty() {
+        vt_threat_label = "eicar.test.file".to_string();
+    }
+    let detection_ratio = if total == 0 && is_eicar {
+        "EICAR-Test-File (built-in)".to_string()
+    } else if total == 0 && is_otx {
         format!("{otx_pulses} pulse OTX")
     } else {
         format!("{malicious}/{total}")
@@ -417,7 +434,8 @@ pub fn evaluate_malware(input: &Value, th: &TiThresholds) -> Value {
         || otx_threat
         || misp_threat
         || is_canary_tampered
-        || is_double_extension;
+        || is_double_extension
+        || is_eicar;
     let unknown_exec_review =
         !is_system_file && !has_indicator && !vt_known && !vt_unverified && (is_risky_ext || is_exec);
 
@@ -425,7 +443,8 @@ pub fn evaluate_malware(input: &Value, th: &TiThresholds) -> Value {
         ("MEDIUM", "WARN", "SEDANG", false, "system-file")
     } else if is_canary_tampered {
         ("CRITICAL", "ALERT", "KRITIS", false, "ransomware-canary")
-    } else if malicious >= th.vt_critical
+    } else if is_eicar
+        || malicious >= th.vt_critical
         || (mb_threat && malicious >= 2)
         || (vt_confirmed_malware && malicious >= 5)
         || (is_double_extension && malicious >= 2)
@@ -452,12 +471,9 @@ pub fn evaluate_malware(input: &Value, th: &TiThresholds) -> Value {
     let notify = is_system_file
         || is_canary_tampered
         || is_double_extension
+        || is_eicar
         || !(decision == "no-indicator" && is_benign_ext);
 
-    let hash_str = input
-        .get("hash")
-        .and_then(|v| v.as_str())
-        .filter(|s| !s.is_empty());
     let hash_key = match hash_str {
         Some(h) => h.to_ascii_lowercase(),
         None => {
@@ -493,7 +509,11 @@ pub fn evaluate_malware(input: &Value, th: &TiThresholds) -> Value {
             } else {
                 "auto-high"
             };
-            let reason = if is_double_extension
+            let reason = if is_eicar
+                && !(malicious >= 1 || mb_threat || misp_threat || otx_threat)
+            {
+                "Signature standar uji anti-malware EICAR terdeteksi; karantina otomatis dan notifikasi"
+            } else if is_double_extension
                 && !(malicious >= 1 || mb_threat || misp_threat || otx_threat)
             {
                 "penyamaran ekstensi ganda (T1036.007) -> karantina otomatis + notifikasi"
@@ -502,6 +522,13 @@ pub fn evaluate_malware(input: &Value, th: &TiThresholds) -> Value {
             };
             (tier, "high", "auto", false, "fp_only", 0u64, reason)
         } else if severity == "MEDIUM" && (has_indicator || unknown_exec_review || vt_unverified) {
+            let reason = if vt_unverified && vt_err_code == "MissingApiKey" {
+                "API key VirusTotal belum dikonfigurasi (degraded); butuh keputusan analis"
+            } else if vt_unverified {
+                "VirusTotal tidak dapat diakses / rate-limited (degraded); butuh keputusan analis"
+            } else {
+                "indikator lemah / belum terverifikasi -> keputusan analis"
+            };
             (
                 "hitl-review",
                 "medium",
@@ -509,7 +536,7 @@ pub fn evaluate_malware(input: &Value, th: &TiThresholds) -> Value {
                 true,
                 "quarantine",
                 900u64,
-                "indikator lemah / belum terverifikasi -> keputusan analis",
+                reason,
             )
         } else {
             (
@@ -1155,5 +1182,44 @@ mod tests {
         );
         assert_ne!(a["decision_key"], b["decision_key"]);
         assert_ne!(a["did"], b["did"]);
+    }
+
+    #[test]
+    fn eicar_sha256_without_vt_still_escalates_to_auto_critical() {
+        let eicar = evaluate_malware(
+            &json!({
+                "filename": "e2e-eicar.exe",
+                "filepath": "C:\\Users\\karyawan\\Downloads\\e2e-eicar.exe",
+                "hash": EICAR_SHA256,
+                "vt": { "error": { "code": "MissingApiKey" } }
+            }),
+            &default_th(),
+        );
+        assert_eq!(eicar["severity"], "CRITICAL");
+        assert_eq!(eicar["policy_tier"], "auto-critical");
+        assert_eq!(eicar["should_active_response"], true);
+        assert_eq!(eicar["detection_ratio"], "EICAR-Test-File (built-in)");
+        assert_eq!(eicar["vt_threat_label"], "eicar.test.file");
+    }
+
+    #[test]
+    fn missing_vt_api_key_marks_unknown_exec_as_unverified() {
+        let unk = evaluate_malware(
+            &json!({
+                "filename": "vendor-setup.exe",
+                "filepath": "C:\\Users\\karyawan\\Downloads\\vendor-setup.exe",
+                "hash": "b".repeat(64),
+                "vt": { "error": { "code": "MissingApiKey" } }
+            }),
+            &default_th(),
+        );
+        assert_eq!(unk["vt_unverified"], true);
+        assert_eq!(unk["decision"], "unverified");
+        assert_eq!(unk["severity"], "MEDIUM");
+        assert_eq!(unk["needs_decision"], true);
+        assert!(unk["policy_reason"]
+            .as_str()
+            .unwrap()
+            .contains("belum dikonfigurasi"));
     }
 }
